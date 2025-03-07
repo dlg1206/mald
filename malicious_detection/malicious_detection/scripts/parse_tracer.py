@@ -1,29 +1,25 @@
-import os
-import pandas as pd
-import csv
-import subprocess
 import logging
+import os
+import subprocess
 
+import pandas as pd
 
-
-
-included_files = ['strace_output.txt', '_tracer.csv', 'strace.csv' ]
+included_files = ['strace_output.txt', '_tracer.csv', 'strace.csv']
 commands_of_interest = ['execve', 'connect', 'socket', 'chmod']
 
 
 def run_strac2csv(full_file_path, outfile):
     command = ['strace2csv', full_file_path, '--out', outfile]
     result = subprocess.run(command)
-    
+
     if result.returncode != 0:
         logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr}")
 
 
-
-def analyse_files(): 
-    #first we find all the strace files. we need to convert them to csv using strace2csv
+def analyse_files():
+    # first we find all the strace files. we need to convert them to csv using strace2csv
     all_files = os.listdir('./results')
-    strace_files = [filename for filename in all_files if 'strace_output.txt'in filename]
+    strace_files = [filename for filename in all_files if 'strace_output.txt' in filename]
     for filename in strace_files:
         if 'strace_output.txt' in filename:
             idx = filename.find('strace_output.txt')
@@ -31,12 +27,13 @@ def analyse_files():
             outPath = os.path.join('./results', *outfile.split("/"))
             filepath = os.path.join('./results', *filename.split("/"))
             run_strac2csv(filepath, outPath)
-    #our list of clean repos
+    # our list of clean repos
     clean_repos = []
-    #we rereun os.listdir to get all the files including the csv strace files. now we have the full list of files to analyse
+    # we rereun os.listdir to get all the files including the csv strace files. now we have the full list of files to analyse
     all_files = os.listdir('./results')
     # we first want to go thru the strace csvs to find any sockets or any unexpected execv's
-    strace_files_anlayse = [os.path.join('./results', *filename.split("/")) for filename in all_files if 'strace.csv'in filename]
+    strace_files_anlayse = [os.path.join('./results', *filename.split("/")) for filename in all_files if
+                            'strace.csv' in filename]
     for filename in strace_files_anlayse:
         if '_strace.csv' in filename:
             df = pd.read_csv(filename)
@@ -50,46 +47,46 @@ def analyse_files():
             if filtered.empty:
                 idx = filename.find('_strace.csv')
                 last_slash = filename.rfind('/')
-                model_name = filename[last_slash+1:idx]
+                model_name = filename[last_slash + 1:idx]
                 clean_repos.append(model_name)
             else:
                 print('FOUND UNSAFE')
                 malicious_dir = './results' / 'malicious_dynamic/'
                 idx = filename.find('_strace.csv')
                 last_slash = filename.rfind('/')
-                model_name = filename[last_slash+1:idx] + '_malicious_results.csv'
-                malicious_filepath =  os.path.join(malicious_dir, *model_name.split('/'))
+                model_name = filename[last_slash + 1:idx] + '_malicious_results.csv'
+                malicious_filepath = os.path.join(malicious_dir, *model_name.split('/'))
                 print(malicious_filepath)
                 filtered.to_csv(malicious_filepath)
     return clean_repos
-            
+
 
 def parse_strace_text():
     malicious_commands = []
     searching = ['exec(', 'eval(', 'connect(', 'socket(']
     all_files = os.listdir('./results')
     # we first want to go thru the strace csvs to find any sockets or any unexpected execv's
-    strace_files_anlayse = [os.path.join('./results', *filename.split("/")) for filename in all_files if 'strace_output.txt'in filename]
+    strace_files_anlayse = [os.path.join('./results', *filename.split("/")) for filename in all_files if
+                            'strace_output.txt' in filename]
     for file in strace_files_anlayse:
-        with open (file, 'r') as f:
+        with open(file, 'r') as f:
             for line in f:
                 if any(s in line for s in searching):
                     malicious_commands.append(line)
-        #for each command for each file, if there is something malicious we will write it to a file
+        # for each command for each file, if there is something malicious we will write it to a file
         malicious_dir = './results' / 'malicious_dynamic/'
         idx = file.find('strace_output.txt')
         last_slash = file.rfind('/')
-        model_name = file[last_slash+1:idx] + 'malicious_strace.txt'
-        malicious_filepath =  os.path.join(malicious_dir, *model_name.split('/'))
+        model_name = file[last_slash + 1:idx] + 'malicious_strace.txt'
+        malicious_filepath = os.path.join(malicious_dir, *model_name.split('/'))
         with open(malicious_filepath, 'w') as f:
             for line in malicious_commands:
                 f.write(f"{line}\n")
                 f.write('\n')
 
 
-
 if __name__ == '__main__':
-   
+
     logging.basicConfig(level=logging.DEBUG,  # Set the logging level to DEBUG
                         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',  # Define the log message format
                         datefmt='%Y-%m-%d %H:%M:%S',  # Define the date format
@@ -102,5 +99,5 @@ if __name__ == '__main__':
     with open(filepath, 'w') as f:
         for line in clean_repos:
             f.write(f"{line}\n")
-    
-    #parse_strace_text()
+
+    # parse_strace_text()
