@@ -51,7 +51,7 @@ def analyse_files():
                 clean_repos.append(model_name)
             else:
                 print('FOUND UNSAFE')
-                #malicious_dir = './results' / 'malicious_dynamic/'
+                # malicious_dir = './results' / 'malicious_dynamic/'
                 malicious_dir = './results/malicious_dynamic/'
                 idx = filename.find('_strace.csv')
                 last_slash = filename.rfind('/')
