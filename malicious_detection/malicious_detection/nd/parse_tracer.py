@@ -8,25 +8,24 @@ included_files = ['strace_output.txt', '_tracer.csv', 'strace.csv']
 commands_of_interest = ['execve', 'connect', 'socket', 'chmod']
 
 
-def run_strac2csv(full_file_path, outfile):
-    command = ['strace2csv', full_file_path, '--out', outfile]
-    result = subprocess.run(command)
+def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
+    """
+    Run the strace2csv command
 
-    if result.returncode != 0:
-        logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr}")
+    :param strace_dump_path: Path to the strace dump
+    :param strace_output_csv_path: Path to file to write the csv to
+    """
+    result = subprocess.run(['strace2csv', strace_dump_path, '--out', strace_output_csv_path])
+    # if result.returncode != 0:
+    #     logger.debug(f"Failed to run strace for {strace_dump_path}: {result.stderr}")
 
 
-def analyse_files():
-    # first we find all the strace files. we need to convert them to csv using strace2csv
-    all_files = os.listdir('./results')
-    strace_files = [filename for filename in all_files if 'strace_output.txt' in filename]
-    for filename in strace_files:
-        if 'strace_output.txt' in filename:
-            idx = filename.find('strace_output.txt')
-            outfile = filename[:idx] + 'strace.csv'
-            outPath = os.path.join('./results', *outfile.split("/"))
-            filepath = os.path.join('./results', *filename.split("/"))
-            run_strac2csv(filepath, outPath)
+def analyse_files(strace_dump_path: str, strace_output_csv_path: str):
+    # ensure ends with '.csv'
+    strace_output_csv_path = strace_output_csv_path \
+        if strace_output_csv_path.endswith('.csv') else strace_output_csv_path + '.csv'
+    # run strace2csv
+    _run_strace2csv(strace_dump_path, strace_output_csv_path)
     # our list of clean repos
     clean_repos = []
     # we rereun os.listdir to get all the files including the csv strace files. now we have the full list of files to analyse
