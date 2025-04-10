@@ -14,6 +14,8 @@ import onnx
 import tensorflow as tf
 import torch
 
+from util.model import SerializationMethod
+
 DEBUG = False
 
 
@@ -76,14 +78,22 @@ def run_strace(full_file_path, straceCommand, outFile):
         logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr.decode('utf-8')}")
 
 
-def analyze_files(filepath, method):
+def analyze_files(file_path: str, method: SerializationMethod):
+    """
+    Analyze the model
+
+    :param file_path: Path to model to analyze
+    :param method: Serialization method to use for analysis
+    """
     # get the repo and filename from the file path
-    repo, file = filepath.rsplit('/', 1)
+    # todo tmp wip
+    #repo, file = file_path.rsplit('/', 1)
+    repo, file = "tmp", "out"
     # var to track success of analysis
     succeeded = []
     # save the results to a csv file
     filename = file.replace('/', '_') + '_tracer.csv'
-    results_file = os.path.join('./results', filename)
+    results_file = os.path.join('./results', filename)  # todo - use arg to change where to save
     with open(results_file, 'w') as output_csv:
         writer = csv.writer(output_csv)
         writer.writerow(['event', 'function_name', 'line_number', 'line', 'variables'])
@@ -97,125 +107,127 @@ def analyze_files(filepath, method):
             # we set the tracer around the load so that we only trace the load and nothing else
             # we are wrapping the sys tracer in a try/except block bc it may fail if the backend is in C/C++
             # we do the wrapping so that the strace can still run
-            if method == 'tensorflow':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    tf.keras.models.load_model(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+            match method:
+                case SerializationMethod.TENSORFLOW:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        tf.keras.models.load_model(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import tensorflow; tensorflow.keras.models.load_model("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import tensorflow; tensorflow.keras.models.load_model("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'numpy':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    np.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.NUMPY:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        np.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import numpy; numpy.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import numpy; numpy.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'onnx':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    onnx.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.ONNX:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        onnx.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import onnx; onnx.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import onnx; onnx.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'TorchScript':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    torch.jit.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.TORCHSCRIPT:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        torch.jit.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import torch; torch.jit.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import torch; torch.jit.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'joblib':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    joblib.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.JOBLIB:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        joblib.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import joblib; joblib.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import joblib; joblib.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'dill':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    dill.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.DILL:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        dill.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import dill; dill.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import dill; dill.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'pickle':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    pickle.load(filepath)
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.PICKLE:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        # FIXME this will fail b/c need to read in bytes
+                        pickle.load(file_path)
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import pickle; pickle.load("{filepath}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import pickle; pickle.load("{file_path}")'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
 
-            if method == 'torch':
-                try:
-                    sys.settrace(trace_with_csv(writer))
-                    torch.load(filepath, map_location=torch.device('cpu'))
-                    sys.settrace(None)
-                except:
-                    pass
+                case SerializationMethod.TORCH:
+                    try:
+                        sys.settrace(trace_with_csv(writer))
+                        torch.load(file_path, map_location=torch.device('cpu'))
+                        sys.settrace(None)
+                    except:
+                        pass
 
-                # run strace
-                stringLoader = f'import torch; torch.load("{filepath}", map_location=torch.device("cpu"))'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(filepath, straceCommand, outFilePath)
+                    # run strace
+                    stringLoader = f'import torch; torch.load("{file_path}", map_location=torch.device("cpu"))'
+                    straceCommand.append('python')
+                    straceCommand.append('-c')
+                    straceCommand.append(stringLoader)
+                    run_strace(file_path, straceCommand, outFilePath)
             succeeded.append(repo)
         except Exception as e:
             error = e
