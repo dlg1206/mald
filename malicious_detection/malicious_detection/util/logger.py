@@ -8,8 +8,6 @@ from typing import Literal, Any, Iterable
 
 from tqdm import tqdm
 
-
-
 """
 File: Logger.py
 Description: Logger for actions
