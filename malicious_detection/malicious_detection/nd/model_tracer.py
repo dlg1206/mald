@@ -154,7 +154,7 @@ class StraceCommand:
         """
         args = self._prefix_args + [string_loader]
         result = subprocess.run(args, stderr=subprocess.PIPE)
-        # Check if the command was successful
+        # todo Check if the command was successful
         # if result.returncode != 0:
         #     logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr.decode('utf-8')}")
 

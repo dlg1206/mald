@@ -4,8 +4,7 @@ import subprocess
 
 import pandas as pd
 
-included_files = ['strace_output.txt', '_tracer.csv', 'strace.csv']
-commands_of_interest = ['execve', 'connect', 'socket', 'chmod']
+COMMANDS_OF_INTEREST = ['execve', 'connect', 'socket', 'chmod']     # TODO - more dynamic way to define this?
 
 
 def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
@@ -15,52 +14,40 @@ def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
     :param strace_dump_path: Path to the strace dump
     :param strace_output_csv_path: Path to file to write the csv to
     """
-    result = subprocess.run(['strace2csv', strace_dump_path, '--out', strace_output_csv_path])
+
+    result = subprocess.run(['strace2csv', strace_dump_path, '--out', strace_output_csv_path], stderr=subprocess.PIPE)
     # if result.returncode != 0:
-    #     logger.debug(f"Failed to run strace for {strace_dump_path}: {result.stderr}")
+    #     raise Exception(f"Failed to run strace for {strace_dump_path}: {result.stderr.decode('utf-8')}")
 
 
-def analyse_files(strace_dump_path: str, strace_output_csv_path: str):
+def parse_for_unsafe_commands(strace_dump_path: str, strace_output_csv_path: str) -> pd.DataFrame:
+    """
+    Parse the strace dump and search for unsafe commands
+
+    :param strace_dump_path: Path to the strace dump
+    :param strace_output_csv_path: Path to file to write the strace2csv csv to
+    :return: Dataframe with unsafe commands
+    """
     # ensure ends with '.csv'
     strace_output_csv_path = strace_output_csv_path \
         if strace_output_csv_path.endswith('.csv') else strace_output_csv_path + '.csv'
     # run strace2csv
     _run_strace2csv(strace_dump_path, strace_output_csv_path)
-    # our list of clean repos
-    clean_repos = []
-    # we rereun os.listdir to get all the files including the csv strace files. now we have the full list of files to analyse
-    all_files = os.listdir('./results')
-    # we first want to go thru the strace csvs to find any sockets or any unexpected execv's
-    strace_files_anlayse = [os.path.join('./results', *filename.split("/")) for filename in all_files if
-                            'strace.csv' in filename]
-    for filename in strace_files_anlayse:
-        if '_strace.csv' in filename:
-            df = pd.read_csv(filename)
-            '''there will always be one execve call in the very first line. this is definitely benign, so we 
-            can ignore it. We want to get the rows in the df that have a suspicious syscall, namely the ones
-            in the commands_of_interest list. if the df is not empty, eg contains calls to these suspicious calls,
-            we write the df to a csv. Otherwise, we add the model to a list of clean repos.'''
-            first_execve_index = df[df['syscall'] == 'execve'].index[0]
-            df = df.drop(first_execve_index)
-            filtered = df[df['syscall'].isin(commands_of_interest)]
-            if filtered.empty:
-                idx = filename.find('_strace.csv')
-                last_slash = filename.rfind('/')
-                model_name = filename[last_slash + 1:idx]
-                clean_repos.append(model_name)
-            else:
-                print('FOUND UNSAFE')
-                # malicious_dir = './results' / 'malicious_dynamic/'
-                malicious_dir = './results/malicious_dynamic/'
-                idx = filename.find('_strace.csv')
-                last_slash = filename.rfind('/')
-                model_name = filename[last_slash + 1:idx] + '_malicious_results.csv'
-                malicious_filepath = os.path.join(malicious_dir, *model_name.split('/'))
-                print(malicious_filepath)
-                filtered.to_csv(malicious_filepath)
-    return clean_repos
+    # todo - check if success before continuing
+    df = pd.read_csv(strace_output_csv_path)
+    """
+    there will always be one execve call in the very first line. this is definitely benign, so we 
+    can ignore it. We want to get the rows in the df that have a suspicious syscall, namely the ones
+    in the COMMANDS_OF_INTEREST list. if the df is not empty, eg contains calls to these suspicious calls,
+    we write the df to a csv. Otherwise, we add the model to a list of clean repos.
+    """
+    first_execve_index = df[df['syscall'] == 'execve'].index[0]
+    df = df.drop(first_execve_index)
+    return df[df['syscall'].isin(COMMANDS_OF_INTEREST)]
 
 
+# Unused method?
+# TODO - determine usage of this method
 def parse_strace_text():
     malicious_commands = []
     searching = ['exec(', 'eval(', 'connect(', 'socket(']
@@ -94,7 +81,7 @@ if __name__ == '__main__':
                         filemode='w')  # Open the log file in write mode
     logger = logging.getLogger(os.path.basename(__file__))
 
-    clean_repos = analyse_files()
+    clean_repos = parse_for_unsafe_commands()
     filepath = os.path.join('./results', 'safe_dynamic_model_files.txt')
     with open(filepath, 'w') as f:
         for line in clean_repos:
