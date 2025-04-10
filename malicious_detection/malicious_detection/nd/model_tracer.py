@@ -199,6 +199,7 @@ def analyze_model(model_file_path: str, method: SerializationMethod, trace_outpu
     """
 
     # we check the method of serialization and load accordingly.
+    logger.info(f"Analyzing '{model_file_path}'")
     strace = StraceCommand(strace_dump_path)  # init strace command
     logger.debug_msg(f"Tracing '{model_file_path}' as '{method.value[0]}'")
     timer = Timer()

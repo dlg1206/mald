@@ -24,12 +24,12 @@ COPY --chown=mald:mald requirements.txt $HOME
 COPY --chown=mald:mald --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
 # install dependencies
 USER mald
-RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl  && rm -rf /tmp/stracpy
+RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl  && rm -rf /tmp/stracepy
 RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt
 RUN rm -rf /tmp/pip_cache
 # copy code maldetect code
 # Copy here to no need to reinstall dependencies
-COPY --chown=mald:mald malicious_detection $HOME/mal_dectect/
+COPY --chown=mald:mald malicious_detection $HOME/mal_detect/
 
-# TODO - can replace with custom entrypoint, for now just open shell
-ENTRYPOINT [ "bash" ]
+ENTRYPOINT [ "python3", "mal_detect" ]
+CMD [ "-h" ]

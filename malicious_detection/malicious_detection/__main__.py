@@ -34,8 +34,10 @@ def _execute(args: Namespace) -> None:
                         # todo we can save these file outputs
                         strace_dump_path = f"{tmp_work_dir}/strace_dump"
                         analyze_model(model_file_path, method, f"{tmp_work_dir}/trace_out.csv", strace_dump_path)
-                        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path, f"{tmp_work_dir}/strace_dump.csv")
+                        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path,
+                                                                       f"{tmp_work_dir}/strace_dump.csv")
                         unsafe_commands_df.to_csv(args.output, index=False)
+            logger.info(f"Unsafe commands saved to '{args.output}")
 
 
 def _create_parser() -> ArgumentParser:
@@ -82,9 +84,9 @@ def _create_parser() -> ArgumentParser:
                             type=str,
                             help="Path to model locally to scan")
     scan.add_argument('-o', '--output',
-                            metavar="<file-path>",
-                            type=str,
-                            help="Path to save csv of suspicious and exploitable commands")
+                      metavar="<file-path>",
+                      type=str,
+                      help="Path to save csv of suspicious and exploitable commands")
 
     return parser
 
