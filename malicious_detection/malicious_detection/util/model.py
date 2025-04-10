@@ -23,7 +23,7 @@ Description: Util methods for working with model binaries
 @author Derek Garcia
 """
 
-CHUNK_SIZE = 1024  # 1 KB chunk
+CHUNK_SIZE = 1024 * 1024    # 1 MB chunk
 
 
 class UnknownSerializationMethodError(ValueError):
@@ -238,7 +238,7 @@ def determine_serialization_methods(model_file_path: str) -> List[SerializationM
     logger.debug_msg(
         f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
     if valid_methods:
-        return valid_methods
+        return valid_methods[:1]    # todo - just return one for now
     # no matching serialization methods
     raise UnknownSerializationMethodError(model_file_path)
 

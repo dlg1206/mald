@@ -1,6 +1,11 @@
+import asyncio
 from argparse import Namespace, ArgumentParser
+from tempfile import TemporaryDirectory
 
+from nd.model_tracer import analyze_model
+from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import Level, logger
+from util.model import download_model, determine_serialization_methods
 
 """
 File: __main__.py
@@ -17,9 +22,20 @@ def _execute(args: Namespace) -> None:
     :param args: args to get command details from
     """
     match args.command:
-        case "trace":
-            # todo
-            pass
+        case "scan":
+            with TemporaryDirectory() as tmp_root_dir:
+                if args.url:
+                    model_file_path = asyncio.run(download_model(args.url, tmp_root_dir))
+                else:
+                    model_file_path = args.file
+                methods = determine_serialization_methods(model_file_path)
+                for method in methods:
+                    with TemporaryDirectory() as tmp_work_dir:
+                        # todo we can save these file outputs
+                        strace_dump_path = f"{tmp_work_dir}/strace_dump"
+                        analyze_model(model_file_path, method, f"{tmp_work_dir}/trace_out.csv", strace_dump_path)
+                        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path, f"{tmp_work_dir}/strace_dump.csv")
+                        unsafe_commands_df.to_csv(args.output, index=False)
 
 
 def _create_parser() -> ArgumentParser:
@@ -46,20 +62,30 @@ def _create_parser() -> ArgumentParser:
     # Create subparsers for different commands
     commands = parser.add_subparsers(dest='command', required=True)
 
-    # Create command
-    trace = commands.add_parser('trace',
-                                help="Parses strace output and sys.settrace command capture "
-                                     "to identify potentially malicious files in the specified model file.")
-    trace.add_argument('-u', '--url',
-                       metavar="<url>",
-                       type=str,
-                       help="URL of model to temporarily download and scan")
+    # todo
+    # - save file output paths? (load_stack_trace, load_strace_dump, load_strace_csv, strace_unsafe_commands)
+    # - Parallel processing?: download and scan models in parallel
+    # - serialize arg override: don't check for model just use arg given
 
-    trace.add_argument('-f', '--file',
-                       metavar="<file-path>",
-                       type=str,
-                       help="Path to model locally to scan")
-    # todo - save file output paths?
+    # scan command
+    scan = commands.add_parser('scan',
+                               help="Scan a model for suspicious and exploitable commands")
+    # use either url or file
+    scan_input = scan.add_mutually_exclusive_group(required=True)
+    scan_input.add_argument('-u', '--url',
+                            metavar="<url>",
+                            type=str,
+                            help="URL of model to temporarily download and scan")
+
+    scan_input.add_argument('-f', '--file',
+                            metavar="<file-path>",
+                            type=str,
+                            help="Path to model locally to scan")
+    scan.add_argument('-o', '--output',
+                            metavar="<file-path>",
+                            type=str,
+                            help="Path to save csv of suspicious and exploitable commands")
+
     return parser
 
 
