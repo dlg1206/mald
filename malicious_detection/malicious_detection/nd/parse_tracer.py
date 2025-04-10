@@ -1,10 +1,14 @@
-import logging
 import os
 import subprocess
 
 import pandas as pd
 
-COMMANDS_OF_INTEREST = ['execve', 'connect', 'socket', 'chmod']     # TODO - more dynamic way to define this?
+COMMANDS_OF_INTEREST = ['execve', 'connect', 'socket', 'chmod']  # TODO - more dynamic way to define this?
+
+"""
+File: parse_tracer.py
+Description: Parse strace dumps to search for unsafe commands
+"""
 
 
 def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
@@ -70,21 +74,3 @@ def parse_strace_text():
             for line in malicious_commands:
                 f.write(f"{line}\n")
                 f.write('\n')
-
-
-if __name__ == '__main__':
-
-    logging.basicConfig(level=logging.DEBUG,  # Set the logging level to DEBUG
-                        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',  # Define the log message format
-                        datefmt='%Y-%m-%d %H:%M:%S',  # Define the date format
-                        filename=f'app_parse_tracer.log',  # Log messages to a file named 'app.log'
-                        filemode='w')  # Open the log file in write mode
-    logger = logging.getLogger(os.path.basename(__file__))
-
-    clean_repos = parse_for_unsafe_commands()
-    filepath = os.path.join('./results', 'safe_dynamic_model_files.txt')
-    with open(filepath, 'w') as f:
-        for line in clean_repos:
-            f.write(f"{line}\n")
-
-    # parse_strace_text()
