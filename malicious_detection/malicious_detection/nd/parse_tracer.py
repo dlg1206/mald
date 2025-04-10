@@ -3,6 +3,9 @@ import subprocess
 
 import pandas as pd
 
+from util.logger import logger
+from util.timer import Timer
+
 COMMANDS_OF_INTEREST = ['execve', 'connect', 'socket', 'chmod']  # TODO - more dynamic way to define this?
 
 """
@@ -19,8 +22,11 @@ def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
     :param strace_output_csv_path: Path to file to write the csv to
     :raises RuntimeError: If `strace2csv` command fails to run
     """
-
-    result = subprocess.run(['strace2csv', strace_dump_path, '--out', strace_output_csv_path], stderr=subprocess.PIPE)
+    timer = Timer()
+    args = ['strace2csv', strace_dump_path, '--out', strace_output_csv_path]
+    logger.debug_msg(f"{strace_dump_path} | Executing strace2csv")
+    result = subprocess.run(args, stderr=subprocess.PIPE)
+    logger.debug_msg(f"{strace_dump_path} | Executed strace2csv in {timer.format_time()}")
     if result.returncode:
         raise RuntimeError(f"Failed to run strace2csv for {strace_dump_path}: {result.stderr.decode('utf-8')}")
 

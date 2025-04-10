@@ -2,6 +2,7 @@ import os
 import pickle
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
+from typing import List
 
 import aiohttp
 import dill
@@ -10,6 +11,9 @@ import numpy as np
 import onnx
 import tensorflow as tf
 import torch
+
+from util.logger import logger
+from util.timer import Timer
 
 """
 File: model.py
@@ -26,8 +30,8 @@ class UnknownSerializationMethodError(ValueError):
     Attempt to serialize a model that is not recognized
     """
 
-    def __init__(self, file_path: str):
-        super().__init__(f"'{file_path}' uses an unsupported model serialization method")
+    def __init__(self, model_file_path: str):
+        super().__init__(f"'{model_file_path}' uses an unsupported model serialization method")
 
 
 #
@@ -39,115 +43,147 @@ Be sure to use this in an ISOLATED environment ie container or vm to be safe
 """
 
 
-def _is_tensorflow(file_path: str) -> bool:
+def _is_tensorflow(model_file_path: str) -> bool:
     """
     Determine the file is serialized using tensorflow
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        tf.saved_model.load(file_path)
+        logger.debug_msg(f"Testing tensorflow | {model_file_path}")
+        tf.saved_model.load(model_file_path)
+        logger.debug_msg(f"tensorflow successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"tensorflow failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_numpy(file_path: str) -> bool:
+def _is_numpy(model_file_path: str) -> bool:
     """
     Determine the file is serialized using numpy
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        np.load(file_path, allow_pickle=True)
+        logger.debug_msg(f"Testing numpy | {model_file_path}")
+        np.load(model_file_path, allow_pickle=True)
+        logger.debug_msg(f"numpy successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"numpy failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_onnx(file_path: str) -> bool:
+def _is_onnx(model_file_path: str) -> bool:
     """
     Determine the file is serialized using onnix
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        onnx.load(file_path)
+        logger.debug_msg(f"Testing onnx | {model_file_path}")
+        onnx.load(model_file_path)
+        logger.debug_msg(f"onnx successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"onnx failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_torchscript(file_path: str) -> bool:
+def _is_torchscript(model_file_path: str) -> bool:
     """
     Determine the file is serialized using torchscript
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        torch.jit.load(file_path)
+        logger.debug_msg(f"Testing torchscript | {model_file_path}")
+        torch.jit.load(model_file_path)
+        logger.debug_msg(f"torchscript successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"torchscript failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_joblib(file_path: str) -> bool:
+def _is_joblib(model_file_path: str) -> bool:
     """
     Determine the file is serialized using joblib
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        joblib.load(file_path)
+        logger.debug_msg(f"Testing joblib | {model_file_path}")
+        joblib.load(model_file_path)
+        logger.debug_msg(f"joblib successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"joblib failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_dill(file_path: str) -> bool:
+def _is_dill(model_file_path: str) -> bool:
     """
     Determine the file is serialized using dill
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        dill.load(file_path)
+        logger.debug_msg(f"Testing dill | {model_file_path}")
+        dill.load(model_file_path)
+        logger.debug_msg(f"dill successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"dill failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_pickle(file_path: str) -> bool:
+def _is_pickle(model_file_path: str) -> bool:
     """
     Determine the file is serialized using pickle
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        with open(file_path, 'rb') as f:
+        logger.debug_msg(f"Testing pickle | {model_file_path}")
+        with open(model_file_path, 'rb') as f:
             pickle.load(f)
-    except Exception:
+        logger.debug_msg(f"pickle successful in {timer.format_time()} | {model_file_path}")
+    except Exception as e:
+        logger.debug_msg(f"pickle failed in {timer.format_time()} | {e}")
         return False
 
 
-def _is_torch(file_path: str) -> bool:
+def _is_torch(model_file_path: str) -> bool:
     """
     Determine the file is serialized using torch
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
     :return: True if serialized, false otherwise
     """
+    timer = Timer()
     try:
-        torch.load(file_path)
+        logger.debug_msg(f"Testing torch | {model_file_path}")
+        torch.load(model_file_path)
+        logger.debug_msg(f"torch successful in {timer.format_time()} | {model_file_path}")
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug_msg(f"torch failed in {timer.format_time()} | {e}")
         return False
 
 
@@ -174,27 +210,35 @@ class SerializationMethod(Enum):
     TORCH = "torch", _is_torch
 
 
-def determine_serialization_method(file_path: str) -> SerializationMethod:
+def determine_serialization_methods(model_file_path: str) -> List[SerializationMethod]:
     """
-    Determine the serialization method of the given file
+    Determine the serialization methods of the given file
+    todo - false positive serialization methods?
 
-    :param file_path: Path to model to attempt to determine the serialization model of
+    :param model_file_path: Path to model to attempt to determine the serialization model of
+    :raises FileNotFoundError: If model file doesn't exist
     :raises UnknownSerializationMethodError: If unable to determine serialization of file
-    :return: Serialization Method of file
+    :return: List of Serialization Methods of file
     """
+    # ensure file exists
+    if not os.path.exists(model_file_path):
+        raise FileNotFoundError(model_file_path)
+    timer = Timer()
+    logger.debug_msg(f"Testing {len(list(SerializationMethod))} different serialization methods")
+    valid_methods = []
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as exe:
         # test each serialization with the given file
         # futures is dict that maps future to input method enum
-        print("Testing methods")
-        futures = {exe.submit(method.value[1], file_path): method for method in SerializationMethod}
-
-        # immediate return if find hit
+        futures = {exe.submit(method.value[1], model_file_path): method for method in SerializationMethod}
+        # add if hit
         for future in futures:
             if future.result():
-                return futures[future]
-
+                valid_methods.append(futures[future])
+    logger.debug_msg(f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
+    if valid_methods:
+        return valid_methods
     # no matching serialization methods
-    raise UnknownSerializationMethodError(file_path)
+    raise UnknownSerializationMethodError(model_file_path)
 
 
 #
