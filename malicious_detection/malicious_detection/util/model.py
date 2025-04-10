@@ -11,6 +11,7 @@ import numpy as np
 import onnx
 import tensorflow as tf
 import torch
+from tqdm import tqdm
 
 from util.logger import logger
 from util.timer import Timer
@@ -234,7 +235,8 @@ def determine_serialization_methods(model_file_path: str) -> List[SerializationM
         for future in futures:
             if future.result():
                 valid_methods.append(futures[future])
-    logger.debug_msg(f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
+    logger.debug_msg(
+        f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
     if valid_methods:
         return valid_methods
     # no matching serialization methods
@@ -256,11 +258,23 @@ async def download_model(model_url: str, download_directory: str) -> str:
     :returns: Path to where model was downloaded
     """
     download_path = f"{download_directory}/{model_url.split('/')[-1]}"
+    logger.debug_msg(f"Downloading {model_url}")
+    timer = Timer()
     async with aiohttp.ClientSession() as session:
         async with session.get(model_url) as response:
             response.raise_for_status()
+            progress = tqdm(
+                total=int(response.headers.get('Content-Length', 0)),
+                unit_scale=True,
+                unit_divisor=CHUNK_SIZE,
+                desc="Downloading model",
+                dynamic_ncols=True
+            )
             # write to file
             with open(download_path, 'wb') as fd:
                 async for chunk in response.content.iter_chunked(CHUNK_SIZE):
                     fd.write(chunk)
+                    progress.update(len(chunk))
+            progress.close()
+    logger.debug_msg(f"Download {model_url} in {timer.format_time()}")
     return download_path
