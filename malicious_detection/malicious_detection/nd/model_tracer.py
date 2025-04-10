@@ -146,17 +146,18 @@ class StraceCommand:
         self._prefix_args = ['strace', '-f', '-tt', '-T', '-y', '-yy', '-s', '2048', '-o', strace_dump_path,
                              'python', '-c']
 
-    def execute(self, string_loader: str) -> None:
+    def execute(self, file_path: str, string_loader: str) -> None:
         """
         Execute python commands inside a subshell and record with strace
 
+        :param file_path: Path to model to analyze
         :param string_loader: String of python code to execute inside subshell
+        :raises RuntimeError: If `strace` command fails to run
         """
         args = self._prefix_args + [string_loader]
         result = subprocess.run(args, stderr=subprocess.PIPE)
-        # todo Check if the command was successful
-        # if result.returncode != 0:
-        #     logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr.decode('utf-8')}")
+        if result.returncode:
+            raise RuntimeError(f"Failed to run strace for {file_path}: {result.stderr.decode('utf-8')}")
 
 
 def _load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:
@@ -192,27 +193,27 @@ def analyze_model(file_path: str, method: SerializationMethod, trace_output_csv_
     match method:
         case SerializationMethod.TENSORFLOW:
             _load_and_trace_model(trace_output_csv_path, tf.keras.models.load_model(file_path))
-            strace.execute(f'import tensorflow; tensorflow.keras.models.load_model("{file_path}")')
+            strace.execute(file_path, f'import tensorflow; tensorflow.keras.models.load_model("{file_path}")')
 
         case SerializationMethod.NUMPY:
             _load_and_trace_model(trace_output_csv_path, lambda: np.load(file_path))
-            strace.execute(f'import numpy; numpy.load("{file_path}")')
+            strace.execute(file_path, f'import numpy; numpy.load("{file_path}")')
 
         case SerializationMethod.ONNX:
             _load_and_trace_model(trace_output_csv_path, lambda: onnx.load(file_path))
-            strace.execute(f'import onnx; onnx.load("{file_path}")')
+            strace.execute(file_path, f'import onnx; onnx.load("{file_path}")')
 
         case SerializationMethod.TORCHSCRIPT:
             _load_and_trace_model(trace_output_csv_path, lambda: torch.jit.load(file_path))
-            strace.execute(f'import torch; torch.jit.load("{file_path}")')
+            strace.execute(file_path, f'import torch; torch.jit.load("{file_path}")')
 
         case SerializationMethod.JOBLIB:
             _load_and_trace_model(trace_output_csv_path, lambda: joblib.load(file_path))
-            strace.execute(f'import joblib; joblib.load("{file_path}")')
+            strace.execute(file_path, f'import joblib; joblib.load("{file_path}")')
 
         case SerializationMethod.DILL:
             _load_and_trace_model(trace_output_csv_path, lambda: dill.load(file_path))
-            strace.execute(f'import dill; dill.load("{file_path}")')
+            strace.execute(file_path, f'import dill; dill.load("{file_path}")')
 
         case SerializationMethod.PICKLE:
             try:
@@ -221,9 +222,9 @@ def analyze_model(file_path: str, method: SerializationMethod, trace_output_csv_
                                           lambda: pickle.load(f))  # todo - this has not been tested
             except:
                 pass
-            strace.execute(f'import pickle; pickle.load("{file_path}")')
+            strace.execute(file_path, f'import pickle; pickle.load("{file_path}")')
 
         case SerializationMethod.TORCH:
             _load_and_trace_model(trace_output_csv_path,
                                   lambda: torch.load(file_path, map_location=torch.device('cpu')))
-            strace.execute(f'import torch; torch.load("{file_path}", map_location=torch.device("cpu"))')
+            strace.execute(file_path, f'import torch; torch.load("{file_path}", map_location=torch.device("cpu"))')

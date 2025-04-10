@@ -17,11 +17,12 @@ def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
 
     :param strace_dump_path: Path to the strace dump
     :param strace_output_csv_path: Path to file to write the csv to
+    :raises RuntimeError: If `strace2csv` command fails to run
     """
 
     result = subprocess.run(['strace2csv', strace_dump_path, '--out', strace_output_csv_path], stderr=subprocess.PIPE)
-    # if result.returncode != 0:
-    #     raise Exception(f"Failed to run strace for {strace_dump_path}: {result.stderr.decode('utf-8')}")
+    if result.returncode:
+        raise RuntimeError(f"Failed to run strace2csv for {strace_dump_path}: {result.stderr.decode('utf-8')}")
 
 
 def parse_for_unsafe_commands(strace_dump_path: str, strace_output_csv_path: str) -> pd.DataFrame:
@@ -37,7 +38,6 @@ def parse_for_unsafe_commands(strace_dump_path: str, strace_output_csv_path: str
         if strace_output_csv_path.endswith('.csv') else strace_output_csv_path + '.csv'
     # run strace2csv
     _run_strace2csv(strace_dump_path, strace_output_csv_path)
-    # todo - check if success before continuing
     df = pd.read_csv(strace_output_csv_path)
     """
     there will always be one execve call in the very first line. this is definitely benign, so we 
