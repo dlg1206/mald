@@ -107,6 +107,44 @@ class TraceContext:
             self._writer = None
 
 
+class StraceCommand:
+    """
+    Wrapper class for the `strace` command
+    """
+
+    def __init__(self, strace_dump_path: str):
+        """
+        Create a new Strace Command template
+
+        :param strace_dump_path: File to save Strace output to
+        """
+        """
+        The flags allow us to capture the following:
+            -f:     follow any forks in the program
+            -tt:    absolute timestamps (with microseconds)
+            -T:     time spent for system calls
+            -y:     print paths associated with file descriptor arguments
+            -yy:    Print all available information associated with file descriptors
+            -s:     max string size (ours is set to 2048)
+            -o:     write data to outfile
+        The trailing 'python', '-c' prepare to open a python shell to execute input
+        """
+        self._prefix_args = ['strace', '-f', '-tt', '-T', '-y', '-yy', '-s', '2048', '-o', strace_dump_path,
+                             'python', '-c']
+
+    def execute(self, string_loader: str) -> None:
+        """
+        Execute python commands inside a subshell and record with strace
+
+        :param string_loader: String of python code to execute inside subshell
+        """
+        args = self._prefix_args + [string_loader]
+        result = subprocess.run(args, stderr=subprocess.PIPE)
+        # Check if the command was successful
+        # if result.returncode != 0:
+        #     logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr.decode('utf-8')}")
+
+
 def _load_and_trace_model(trace_output_csv_file: str, load_function: Callable) -> None:
     """
     Util wrapper that saves a csv trace of loading a model
@@ -128,25 +166,6 @@ def is_callback_invocation(function_code, offset):
     return "CALL" in opcode_name and "PRECALL" not in opcode_name
 
 
-def run_strace(full_file_path, straceCommand, outFile):
-    '''running strace on loading the model file.
-    the flags allow us to capture the following:
-    -f: follow any forks in the program
-    -tt: absolute timestamps (with microseconds)
-    -T: time spent for system calls
-    -y: print paths associated with file descriptor arguments
-    -yy:  Print all available information associated with file descriptors
-    -s: max string size (ours is set to 2048)
-    -o: write data to outfile
-    '''
-
-    result = subprocess.run(straceCommand, stderr=subprocess.PIPE)
-
-    # Check if the command was successful
-    # if result.returncode != 0:
-    #     logger.debug(f"Failed to run strace for {full_file_path}: {result.stderr.decode('utf-8')}")
-
-
 def analyze_files(file_path: str, method: SerializationMethod):
     """
     Analyze the model
@@ -166,84 +185,50 @@ def analyze_files(file_path: str, method: SerializationMethod):
 
     try:
         # prepare outfile path and strace command
-        outFileName = repo.replace('/', '_') + '_' + file + '_strace_output.txt'
-        outFilePath = os.path.join("./results", outFileName)
-        straceCommand = ['strace', '-f', '-tt', '-T', '-y', '-yy', '-s', '2048', '-o', outFilePath]
+        out_file_name = repo.replace('/', '_') + '_' + file + '_strace_output.txt'
+        out_file_path = os.path.join("./results", out_file_name)
 
         # we check the method of serialization and load accordingly.
         # we set the tracer around the load so that we only trace the load and nothing else
         # we are wrapping the sys tracer in a try/except block bc it may fail if the backend is in C/C++
         # we do the wrapping so that the strace can still run
+        strace = StraceCommand(out_file_path)
         match method:
             case SerializationMethod.TENSORFLOW:
-                try:
-                    with TraceContext(results_file):
-                        tf.keras.models.load_model(file_path)
-                except:
-                    pass
-
+                # load the model and save the trace
+                _load_and_trace_model(results_file, tf.keras.models.load_model(file_path))
                 # run strace
-                stringLoader = f'import tensorflow; tensorflow.keras.models.load_model("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import tensorflow; tensorflow.keras.models.load_model("{file_path}")')
 
             case SerializationMethod.NUMPY:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: np.load(file_path))
-
                 # run strace
-                print("running strace")
-                stringLoader = f'import numpy; numpy.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import numpy; numpy.load("{file_path}")')
 
             case SerializationMethod.ONNX:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: onnx.load(file_path))
-
                 # run strace
-                stringLoader = f'import onnx; onnx.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import onnx; onnx.load("{file_path}")')
 
             case SerializationMethod.TORCHSCRIPT:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: torch.jit.load(file_path))
-
                 # run strace
-                stringLoader = f'import torch; torch.jit.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import torch; torch.jit.load("{file_path}")')
 
             case SerializationMethod.JOBLIB:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: joblib.load(file_path))
-
                 # run strace
-                stringLoader = f'import joblib; joblib.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import joblib; joblib.load("{file_path}")')
 
             case SerializationMethod.DILL:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: dill.load(file_path))
-
                 # run strace
-                stringLoader = f'import dill; dill.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import dill; dill.load("{file_path}")')
 
             case SerializationMethod.PICKLE:
                 try:
@@ -252,24 +237,14 @@ def analyze_files(file_path: str, method: SerializationMethod):
                         _load_and_trace_model(results_file, lambda: pickle.load(f))  # todo - this has not been tested
                 except:
                     pass
-
                 # run strace
-                stringLoader = f'import pickle; pickle.load("{file_path}")'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import pickle; pickle.load("{file_path}")')
 
             case SerializationMethod.TORCH:
                 # load the model and save the trace
                 _load_and_trace_model(results_file, lambda: torch.load(file_path, map_location=torch.device('cpu')))
-
                 # run strace
-                stringLoader = f'import torch; torch.load("{file_path}", map_location=torch.device("cpu"))'
-                straceCommand.append('python')
-                straceCommand.append('-c')
-                straceCommand.append(stringLoader)
-                run_strace(file_path, straceCommand, outFilePath)
+                strace.execute(f'import torch; torch.load("{file_path}", map_location=torch.device("cpu"))')
 
         succeeded.append(repo)
     except Exception as e:
