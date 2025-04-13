@@ -14,7 +14,7 @@ Description: Parse strace dumps to search for unsafe commands
 """
 
 
-def _run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
+def run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
     """
     Run the strace2csv command
 
@@ -43,7 +43,7 @@ def parse_for_unsafe_commands(strace_dump_path: str, strace_output_csv_path: str
     strace_output_csv_path = strace_output_csv_path \
         if strace_output_csv_path.endswith('.csv') else strace_output_csv_path + '.csv'
     # run strace2csv
-    _run_strace2csv(strace_dump_path, strace_output_csv_path)
+    run_strace2csv(strace_dump_path, strace_output_csv_path)
     df = pd.read_csv(strace_output_csv_path)
     """
     there will always be one execve call in the very first line. this is definitely benign, so we 

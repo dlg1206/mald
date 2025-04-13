@@ -2,8 +2,8 @@ import asyncio
 from argparse import Namespace, ArgumentParser
 from tempfile import TemporaryDirectory
 
-from nd.model_tracer import analyze_model, load_and_trace_model
-from nd.parse_tracer import parse_for_unsafe_commands
+from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
+from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from util.logger import Level, logger
 from util.model import download_model, determine_serialization_methods, SerializationMethod, \
     UnknownSerializationMethodError, test_load_method
@@ -80,8 +80,40 @@ def _execute(args: Namespace) -> None:
                 if not test_load_method(model_file_path, method):
                     logger.fatal(
                         f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
+                # the lambda defers the call until the wrapper trace is started
+                load_and_trace_model(args.output, lambda: method.value[1](model_file_path))
 
-                load_and_trace_model(args.output, method.value[1])
+            logger.info(f"Stack trace saved to '{args.output}{'' if args.output.endswith('.csv') else '.csv'}'")
+
+        case "strace":
+            with TemporaryDirectory() as tmp_root_dir:
+                # download or use local model
+                if args.url:
+                    model_file_path = asyncio.run(download_model(args.url, tmp_root_dir))
+                else:
+                    logger.debug_msg(f"Using local model {args.file}")
+                    model_file_path = args.file
+
+                logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
+                method = SerializationMethod.create(args.serialization_method)
+                # verify that method will work
+                if not test_load_method(model_file_path, method):
+                    logger.fatal(
+                        f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
+                # if saving raw output, write strace dump directly to output
+                if args.format == 'dump':
+                    strace_dump_path = args.output
+                else:
+                    strace_dump_path = f"{tmp_root_dir}/strace_dump"
+
+                # exe strace
+                strace = StraceCommand(strace_dump_path)
+                strace.execute(model_file_path, method.value[2].format(model_file_path=model_file_path))
+
+                # convert to csv if requested
+                if args.format == 'csv':
+                    run_strace2csv(strace_dump_path, args.output)
+            logger.info(f"strace {args.format} saved to '{args.output}{'.csv' if args.format == 'csv' and not args.output.endswith('.csv') else ''}'")
 
 
 def _create_parser() -> ArgumentParser:
@@ -180,6 +212,39 @@ def _create_parser() -> ArgumentParser:
                              type=str,
                              help="Path to save csv of the stack track",
                              required=True)
+
+    # strace command
+    strace = commands.add_parser('strace',
+                                 help="Record the strace dump of when the model is loaded")
+    strace.add_argument('format',
+                        metavar="<format>",
+                        type=str,
+                        choices=['dump', 'csv'],
+                        help="Save the strace output as a raw dump (dump) or convert into a csv using strace2csv (csv)")
+
+    # use either url or file
+    strace_input = strace.add_mutually_exclusive_group(required=True)
+    strace_input.add_argument('-u', '--url',
+                              metavar="<url>",
+                              type=str,
+                              help="URL of model to temporarily download and scan")
+
+    strace_input.add_argument('-f', '--file',
+                              metavar="<file-path>",
+                              type=str,
+                              help="Path to model locally to scan")
+    strace.add_argument('-s', '--serialization-method',
+                        metavar="<method>",
+                        type=str,
+                        choices=[m.value[0] for m in SerializationMethod],
+                        help="Serialization method used when serializing the model",
+                        required=True)
+
+    strace.add_argument('-o', '--output',
+                        metavar="<file-path>",
+                        type=str,
+                        help="Path to save dump file",
+                        required=True)
 
     return parser
 

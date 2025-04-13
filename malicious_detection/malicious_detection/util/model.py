@@ -85,23 +85,28 @@ def _load_torch(model_file_path: str) -> None:
 """
 ADDING ADDITIONAL SERIALIZATION METHODS
 =====
-1. Create a new enum in the `SerializationMethod` class with BOTH a string name and loading method
+1. Create a new enum in the `SerializationMethod` class with its simple name
+2. Add the method's serialization method
     - If additional loading steps are required, create a separate loading method like above
+3. Add the method's serialization method as a one-liner string with the model file as 'model_file_path'
+    - actual path will be provided when used
 """
 
 
 class SerializationMethod(Enum):
     """
     Supported model serialization methods
+    serialization method name, load method, load method as fstring
     """
-    TENSORFLOW = "tensorflow", tf.keras.models.load_model
-    NUMPY = "numpy", np.load
-    ONNX = "onnx", onnx.load
-    TORCHSCRIPT = "torchscript", torch.jit.load
-    JOBLIB = "joblib", joblib.load
-    DILL = "dill", dill.load
-    PICKLE = "pickle", _load_pickle
-    TORCH = "torch", _load_torch
+    TENSORFLOW = "tensorflow", tf.keras.models.load_model, 'import tensorflow; tensorflow.keras.models.load_model("{model_file_path}")'
+    NUMPY = "numpy", np.load, 'import numpy; numpy.load("{model_file_path}")'
+    ONNX = "onnx", onnx.load, 'import onnx; onnx.load("{model_file_path}")'
+    TORCHSCRIPT = "torchscript", torch.jit.load, 'import torch; torch.jit.load("{model_file_path}")'
+    JOBLIB = "joblib", joblib.load, 'import joblib; joblib.load("{model_file_path}")'
+    DILL = "dill", dill.load, 'import dill; dill.load("{model_file_path}")'
+    # FIXME - need to load bytes not file
+    PICKLE = "pickle", _load_pickle, 'import pickle; pickle.load("{model_file_path}")'
+    TORCH = "torch", _load_torch, 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
 
     @classmethod
     def create(cls, serialization_method: str):
