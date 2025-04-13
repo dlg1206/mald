@@ -44,6 +44,7 @@ class TraceContext:
     def _trace_with_csv(self) -> Callable[[FrameType, str, Any], Callable]:
         """
         Returns a trace function that logs specific Python runtime events to a CSV writer.
+        TODO - this takes a very long time to finish, look into ways to increase performance
 
         :return: Callable: A trace function that takes (frame, event, arg) and returns itself to continue tracing
         """
@@ -236,6 +237,7 @@ def analyze_model(model_file_path: str, method: SerializationMethod, trace_outpu
                                           lambda: pickle.load(f))  # todo - this has not been tested
             except:
                 pass
+            # FIXME - need to load bytes not file
             strace.execute(model_file_path, f'import pickle; pickle.load("{model_file_path}")')
 
         case SerializationMethod.TORCH:

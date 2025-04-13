@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from nd.model_tracer import analyze_model
 from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import Level, logger
-from util.model import download_model, determine_serialization_methods
+from util.model import download_model, determine_serialization_methods, SerializationMethod
 
 """
 File: __main__.py
@@ -24,11 +24,23 @@ def _execute(args: Namespace) -> None:
     match args.command:
         case "scan":
             with TemporaryDirectory() as tmp_root_dir:
+                # download or use local model
                 if args.url:
                     model_file_path = asyncio.run(download_model(args.url, tmp_root_dir))
                 else:
+                    logger.debug_msg(f"Using local model {args.file}")
                     model_file_path = args.file
-                methods = determine_serialization_methods(model_file_path)
+                # use provided serialization method or determine method dynamically
+                if args.serialization_method:
+                    logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
+                    methods = [SerializationMethod.create(args.serialization_method)]
+                    # verify that method will work
+                    if not methods[0].value[1](model_file_path):
+                        logger.fatal(
+                            f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
+                else:
+                    methods = determine_serialization_methods(model_file_path)
+                # perform scan
                 for method in methods:
                     with TemporaryDirectory() as tmp_work_dir:
                         # todo we can save these file outputs
@@ -37,7 +49,7 @@ def _execute(args: Namespace) -> None:
                         unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path,
                                                                        f"{tmp_work_dir}/strace_dump.csv")
                         unsafe_commands_df.to_csv(args.output, index=False)
-            logger.info(f"Unsafe commands saved to '{args.output}")
+            logger.info(f"Unsafe commands saved to '{args.output}'")
 
 
 def _create_parser() -> ArgumentParser:
@@ -69,7 +81,7 @@ def _create_parser() -> ArgumentParser:
     # - Parallel processing?: download and scan models in parallel
     # - serialize arg override: don't check for model just use arg given
 
-    # scan command
+    # scan command - main toolchain
     scan = commands.add_parser('scan',
                                help="Scan a model for suspicious and exploitable commands")
     # use either url or file
@@ -86,7 +98,13 @@ def _create_parser() -> ArgumentParser:
     scan.add_argument('-o', '--output',
                       metavar="<file-path>",
                       type=str,
-                      help="Path to save csv of suspicious and exploitable commands")
+                      help="Path to save csv of suspicious and exploitable commands",
+                      required=True)
+    scan.add_argument('-s', '--serialization-method',
+                      metavar="<method>",
+                      type=str,
+                      choices=[m.value[0] for m in SerializationMethod],
+                      help="Model serialization to use instead of determining the method dynamically")
 
     return parser
 

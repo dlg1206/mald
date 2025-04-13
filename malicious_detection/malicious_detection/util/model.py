@@ -54,7 +54,7 @@ def _is_tensorflow(model_file_path: str) -> bool:
     timer = Timer()
     try:
         logger.debug_msg(f"Testing tensorflow | {model_file_path}")
-        tf.saved_model.load(model_file_path)
+        tf.keras.models.load_model(model_file_path)
         logger.debug_msg(f"tensorflow successful in {timer.format_time()} | {model_file_path}")
         return True
     except Exception as e:
@@ -209,6 +209,20 @@ class SerializationMethod(Enum):
     DILL = "dill", _is_dill
     PICKLE = "pickle", _is_pickle
     TORCH = "torch", _is_torch
+
+    @classmethod
+    def create(cls, serialization_method: str):
+        """
+        Create a SerializationMethod instance from a string
+
+        :param serialization_method: Serialization method to attempt to create
+        """
+        sm = serialization_method.lower()
+        for item in cls:
+            if item.value[0].lower() == sm:
+                return item
+        raise ValueError(
+            f"Invalid SerializationMethod: '{serialization_method}'. Valid options are: {', '.join(e.value[0] for e in cls)}")
 
 
 def determine_serialization_methods(model_file_path: str) -> List[SerializationMethod]:
