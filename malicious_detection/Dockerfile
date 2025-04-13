@@ -9,7 +9,7 @@ RUN git clone $STRACEPY_GITHUB \
 
 FROM python:3.12-slim AS mal_detect
 LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
-LABEL version=1.1.0
+LABEL version=1.2.0
 LABEL name="mal-detect"
 ENV HOME="/home/mald"
 ENV PATH="$HOME/.local/bin:$PATH"
