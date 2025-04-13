@@ -2,6 +2,7 @@ import asyncio
 from argparse import Namespace, ArgumentParser
 from tempfile import TemporaryDirectory
 
+from cli.parser import create_parser
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from util.logger import Level, logger
@@ -116,144 +117,11 @@ def _execute(args: Namespace) -> None:
             logger.info(f"strace {args.format} saved to '{args.output}{'.csv' if args.format == 'csv' and not args.output.endswith('.csv') else ''}'")
 
 
-def _create_parser() -> ArgumentParser:
-    """
-       Create the Arg parser
-
-       :return: Arg parser
-       """
-    parser = ArgumentParser(
-        description="CLI to for malicious detection scripts",
-        prog="mald"
-    )
-    # logging flags
-    parser.add_argument("-l", "--log-level",
-                        metavar="<log level>",
-                        choices=[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name],
-                        help=f"Set log level (Default: INFO) ({[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name]})",
-                        default=Level.INFO.name)
-    parser.add_argument("-s", "--silent",
-                        action="store_true",
-                        help="Run in silent mode",
-                        default=False)
-
-    # Create subparsers for different commands
-    commands = parser.add_subparsers(dest='command', required=True)
-
-    # todo
-    # - save file output paths? (load_stack_trace, load_strace_dump, load_strace_csv, strace_unsafe_commands)
-    # - Parallel processing?: download and scan models in parallel
-    # - model caching arg?
-
-    # scan command - main toolchain
-    scan = commands.add_parser('scan',
-                               help="Scan a model for suspicious and exploitable commands")
-    # use either url or file
-    scan_input = scan.add_mutually_exclusive_group(required=True)
-    scan_input.add_argument('-u', '--url',
-                            metavar="<url>",
-                            type=str,
-                            help="URL of model to temporarily download and scan")
-
-    scan_input.add_argument('-f', '--file',
-                            metavar="<file-path>",
-                            type=str,
-                            help="Path to model locally to scan")
-    scan.add_argument('-o', '--output',
-                      metavar="<file-path>",
-                      type=str,
-                      help="Path to save csv of suspicious and exploitable commands",
-                      required=True)
-    scan.add_argument('-s', '--serialization-method',
-                      metavar="<method>",
-                      type=str,
-                      choices=[m.value[0] for m in SerializationMethod],
-                      help="Serialization method used when serializing the model",
-                      required=True)
-
-    # identify command
-    identify = commands.add_parser('identify',
-                                   help="Identify supported serialization methods for a model")
-    # use either url or file
-    identify_input = identify.add_mutually_exclusive_group(required=True)
-    identify_input.add_argument('-u', '--url',
-                                metavar="<url>",
-                                type=str,
-                                help="URL of model to temporarily download and scan")
-
-    identify_input.add_argument('-f', '--file',
-                                metavar="<file-path>",
-                                type=str,
-                                help="Path to model locally to scan")
-
-    # stack-trace command
-    stack_trace = commands.add_parser('stack-trace',
-                                      help="Record the stack trace of when the model is loaded")
-    # use either url or file
-    stack_trace_input = stack_trace.add_mutually_exclusive_group(required=True)
-    stack_trace_input.add_argument('-u', '--url',
-                                   metavar="<url>",
-                                   type=str,
-                                   help="URL of model to temporarily download and scan")
-
-    stack_trace_input.add_argument('-f', '--file',
-                                   metavar="<file-path>",
-                                   type=str,
-                                   help="Path to model locally to scan")
-    stack_trace.add_argument('-s', '--serialization-method',
-                             metavar="<method>",
-                             type=str,
-                             choices=[m.value[0] for m in SerializationMethod],
-                             help="Serialization method used when serializing the model",
-                             required=True)
-
-    stack_trace.add_argument('-o', '--output',
-                             metavar="<file-path>",
-                             type=str,
-                             help="Path to save csv of the stack track",
-                             required=True)
-
-    # strace command
-    strace = commands.add_parser('strace',
-                                 help="Record the strace dump of when the model is loaded")
-    strace.add_argument('format',
-                        metavar="<format>",
-                        type=str,
-                        choices=['dump', 'csv'],
-                        help="Save the strace output as a raw dump (dump) or convert into a csv using strace2csv (csv)")
-
-    # use either url or file
-    strace_input = strace.add_mutually_exclusive_group(required=True)
-    strace_input.add_argument('-u', '--url',
-                              metavar="<url>",
-                              type=str,
-                              help="URL of model to temporarily download and scan")
-
-    strace_input.add_argument('-f', '--file',
-                              metavar="<file-path>",
-                              type=str,
-                              help="Path to model locally to scan")
-    strace.add_argument('-s', '--serialization-method',
-                        metavar="<method>",
-                        type=str,
-                        choices=[m.value[0] for m in SerializationMethod],
-                        help="Serialization method used when serializing the model",
-                        required=True)
-
-    strace.add_argument('-o', '--output',
-                        metavar="<file-path>",
-                        type=str,
-                        help="Path to save dump file",
-                        required=True)
-
-    return parser
-
-
 def main() -> None:
     """
     Parse initial arguments and execute commands
     """
-    args = _create_parser().parse_args()
+    args = create_parser().parse_args()
     # set logging level
     if args.silent:
         # silent override all
