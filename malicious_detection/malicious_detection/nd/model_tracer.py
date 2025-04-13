@@ -171,7 +171,7 @@ class StraceCommand:
             raise RuntimeError(f"Failed to run strace for {model_file_path}: {result.stderr.decode('utf-8')}")
 
 
-def _load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:
+def load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:
     """
     Util wrapper that saves a csv trace of loading a model
 
@@ -206,43 +206,43 @@ def analyze_model(model_file_path: str, method: SerializationMethod, trace_outpu
     timer = Timer()
     match method:
         case SerializationMethod.TENSORFLOW:
-            _load_and_trace_model(trace_output_csv_path, tf.keras.models.load_model(model_file_path))
+            load_and_trace_model(trace_output_csv_path, tf.keras.models.load_model(model_file_path))
             strace.execute(model_file_path,
                            f'import tensorflow; tensorflow.keras.models.load_model("{model_file_path}")')
 
         case SerializationMethod.NUMPY:
-            _load_and_trace_model(trace_output_csv_path, lambda: np.load(model_file_path))
+            load_and_trace_model(trace_output_csv_path, lambda: np.load(model_file_path))
             strace.execute(model_file_path, f'import numpy; numpy.load("{model_file_path}")')
 
         case SerializationMethod.ONNX:
-            _load_and_trace_model(trace_output_csv_path, lambda: onnx.load(model_file_path))
+            load_and_trace_model(trace_output_csv_path, lambda: onnx.load(model_file_path))
             strace.execute(model_file_path, f'import onnx; onnx.load("{model_file_path}")')
 
         case SerializationMethod.TORCHSCRIPT:
-            _load_and_trace_model(trace_output_csv_path, lambda: torch.jit.load(model_file_path))
+            load_and_trace_model(trace_output_csv_path, lambda: torch.jit.load(model_file_path))
             strace.execute(model_file_path, f'import torch; torch.jit.load("{model_file_path}")')
 
         case SerializationMethod.JOBLIB:
-            _load_and_trace_model(trace_output_csv_path, lambda: joblib.load(model_file_path))
+            load_and_trace_model(trace_output_csv_path, lambda: joblib.load(model_file_path))
             strace.execute(model_file_path, f'import joblib; joblib.load("{model_file_path}")')
 
         case SerializationMethod.DILL:
-            _load_and_trace_model(trace_output_csv_path, lambda: dill.load(model_file_path))
+            load_and_trace_model(trace_output_csv_path, lambda: dill.load(model_file_path))
             strace.execute(model_file_path, f'import dill; dill.load("{model_file_path}")')
 
         case SerializationMethod.PICKLE:
             try:
                 with open(model_file_path, 'wb') as f:
-                    _load_and_trace_model(trace_output_csv_path,
-                                          lambda: pickle.load(f))  # todo - this has not been tested
+                    load_and_trace_model(trace_output_csv_path,
+                                         lambda: pickle.load(f))  # todo - this has not been tested
             except:
                 pass
             # FIXME - need to load bytes not file
             strace.execute(model_file_path, f'import pickle; pickle.load("{model_file_path}")')
 
         case SerializationMethod.TORCH:
-            _load_and_trace_model(trace_output_csv_path,
-                                  lambda: torch.load(model_file_path, map_location=torch.device('cpu')))
+            load_and_trace_model(trace_output_csv_path,
+                                 lambda: torch.load(model_file_path, map_location=torch.device('cpu')))
             strace.execute(model_file_path,
                            f'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))')
     logger.debug_msg(f"Traced '{model_file_path}' in {timer.format_time()}")

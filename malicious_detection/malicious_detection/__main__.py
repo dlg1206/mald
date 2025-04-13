@@ -2,11 +2,11 @@ import asyncio
 from argparse import Namespace, ArgumentParser
 from tempfile import TemporaryDirectory
 
-from nd.model_tracer import analyze_model
+from nd.model_tracer import analyze_model, load_and_trace_model
 from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import Level, logger
 from util.model import download_model, determine_serialization_methods, SerializationMethod, \
-    UnknownSerializationMethodError
+    UnknownSerializationMethodError, test_load_method
 
 """
 File: __main__.py
@@ -33,21 +33,21 @@ def _execute(args: Namespace) -> None:
                     model_file_path = args.file
 
                 logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
-                methods = [SerializationMethod.create(args.serialization_method)]
+                method = SerializationMethod.create(args.serialization_method)
                 # verify that method will work
-                if not methods[0].value[1](model_file_path):
+                if not test_load_method(model_file_path, method):
                     logger.fatal(
                         f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
 
                 # perform scan
-                for method in methods:
-                    with TemporaryDirectory() as tmp_work_dir:
-                        # todo we can save these file outputs
-                        strace_dump_path = f"{tmp_work_dir}/strace_dump"
-                        analyze_model(model_file_path, method, f"{tmp_work_dir}/trace_out.csv", strace_dump_path)
-                        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path,
-                                                                       f"{tmp_work_dir}/strace_dump.csv")
-                        unsafe_commands_df.to_csv(args.output, index=False)
+
+                with TemporaryDirectory() as tmp_work_dir:
+                    # todo we can save these file outputs
+                    strace_dump_path = f"{tmp_work_dir}/strace_dump"
+                    analyze_model(model_file_path, method, f"{tmp_work_dir}/trace_out.csv", strace_dump_path)
+                    unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path,
+                                                                   f"{tmp_work_dir}/strace_dump.csv")
+                    unsafe_commands_df.to_csv(args.output, index=False)
             logger.info(f"Unsafe commands saved to '{args.output}'")
 
         case "identify":
@@ -61,9 +61,27 @@ def _execute(args: Namespace) -> None:
 
                 try:
                     methods = determine_serialization_methods(model_file_path)
-                    logger.info(f"Valid serialization methods are: '{', '.join([m.value[0] for m in methods])}'")
+                    logger.info(f"Valid serialization methods are: '{"', '".join([m.value[0] for m in methods])}'")
                 except UnknownSerializationMethodError as e:
                     logger.warn("No valid serialization methods were found", e)
+
+        case "stack-trace":
+            with TemporaryDirectory() as tmp_root_dir:
+                # download or use local model
+                if args.url:
+                    model_file_path = asyncio.run(download_model(args.url, tmp_root_dir))
+                else:
+                    logger.debug_msg(f"Using local model {args.file}")
+                    model_file_path = args.file
+
+                logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
+                method = SerializationMethod.create(args.serialization_method)
+                # verify that method will work
+                if not test_load_method(model_file_path, method):
+                    logger.fatal(
+                        f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
+
+                load_and_trace_model(args.output, method.value[1])
 
 
 def _create_parser() -> ArgumentParser:
@@ -118,7 +136,7 @@ def _create_parser() -> ArgumentParser:
                       metavar="<method>",
                       type=str,
                       choices=[m.value[0] for m in SerializationMethod],
-                      help="Model serialization to use instead of determining the method dynamically",
+                      help="Serialization method used when serializing the model",
                       required=True)
 
     # identify command
@@ -135,6 +153,33 @@ def _create_parser() -> ArgumentParser:
                                 metavar="<file-path>",
                                 type=str,
                                 help="Path to model locally to scan")
+
+    # stack-trace command
+    stack_trace = commands.add_parser('stack-trace',
+                                      help="Record the stack trace of when the model is loaded")
+    # use either url or file
+    stack_trace_input = stack_trace.add_mutually_exclusive_group(required=True)
+    stack_trace_input.add_argument('-u', '--url',
+                                   metavar="<url>",
+                                   type=str,
+                                   help="URL of model to temporarily download and scan")
+
+    stack_trace_input.add_argument('-f', '--file',
+                                   metavar="<file-path>",
+                                   type=str,
+                                   help="Path to model locally to scan")
+    stack_trace.add_argument('-s', '--serialization-method',
+                             metavar="<method>",
+                             type=str,
+                             choices=[m.value[0] for m in SerializationMethod],
+                             help="Serialization method used when serializing the model",
+                             required=True)
+
+    stack_trace.add_argument('-o', '--output',
+                             metavar="<file-path>",
+                             type=str,
+                             help="Path to save csv of the stack track",
+                             required=True)
 
     return parser
 
