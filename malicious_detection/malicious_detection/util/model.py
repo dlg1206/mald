@@ -253,7 +253,7 @@ def determine_serialization_methods(model_file_path: str) -> List[SerializationM
     logger.debug_msg(
         f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
     if valid_methods:
-        return valid_methods[:1]  # todo - just return one for now
+        return valid_methods
     # no matching serialization methods
     raise UnknownSerializationMethodError(model_file_path)
 

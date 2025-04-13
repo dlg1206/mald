@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 from nd.model_tracer import analyze_model
 from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import Level, logger
-from util.model import download_model, determine_serialization_methods, SerializationMethod
+from util.model import download_model, determine_serialization_methods, SerializationMethod, \
+    UnknownSerializationMethodError
 
 """
 File: __main__.py
@@ -30,16 +31,14 @@ def _execute(args: Namespace) -> None:
                 else:
                     logger.debug_msg(f"Using local model {args.file}")
                     model_file_path = args.file
-                # use provided serialization method or determine method dynamically
-                if args.serialization_method:
-                    logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
-                    methods = [SerializationMethod.create(args.serialization_method)]
-                    # verify that method will work
-                    if not methods[0].value[1](model_file_path):
-                        logger.fatal(
-                            f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
-                else:
-                    methods = determine_serialization_methods(model_file_path)
+
+                logger.debug_msg(f"Using provided serialization_method '{args.serialization_method}'")
+                methods = [SerializationMethod.create(args.serialization_method)]
+                # verify that method will work
+                if not methods[0].value[1](model_file_path):
+                    logger.fatal(
+                        f"The model could not be loaded using provided serialization_method '{args.serialization_method}'")
+
                 # perform scan
                 for method in methods:
                     with TemporaryDirectory() as tmp_work_dir:
@@ -59,8 +58,12 @@ def _execute(args: Namespace) -> None:
                 else:
                     logger.debug_msg(f"Using local model {args.file}")
                     model_file_path = args.file
-                methods = determine_serialization_methods(model_file_path)
-            logger.info(f"Valid serialization methods are: '{', '.join([m.value[0] for m in methods])}'")
+
+                try:
+                    methods = determine_serialization_methods(model_file_path)
+                    logger.info(f"Valid serialization methods are: '{', '.join([m.value[0] for m in methods])}'")
+                except UnknownSerializationMethodError as e:
+                    logger.warn("No valid serialization methods were found", e)
 
 
 def _create_parser() -> ArgumentParser:
@@ -115,7 +118,8 @@ def _create_parser() -> ArgumentParser:
                       metavar="<method>",
                       type=str,
                       choices=[m.value[0] for m in SerializationMethod],
-                      help="Model serialization to use instead of determining the method dynamically")
+                      help="Model serialization to use instead of determining the method dynamically",
+                      required=True)
 
     # identify command
     identify = commands.add_parser('identify',
