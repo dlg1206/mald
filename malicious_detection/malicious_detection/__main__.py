@@ -51,6 +51,17 @@ def _execute(args: Namespace) -> None:
                         unsafe_commands_df.to_csv(args.output, index=False)
             logger.info(f"Unsafe commands saved to '{args.output}'")
 
+        case "identify":
+            with TemporaryDirectory() as tmp_root_dir:
+                # download or use local model
+                if args.url:
+                    model_file_path = asyncio.run(download_model(args.url, tmp_root_dir))
+                else:
+                    logger.debug_msg(f"Using local model {args.file}")
+                    model_file_path = args.file
+                methods = determine_serialization_methods(model_file_path)
+            logger.info(f"Valid serialization methods are: '{', '.join([m.value[0] for m in methods])}'")
+
 
 def _create_parser() -> ArgumentParser:
     """
@@ -79,7 +90,7 @@ def _create_parser() -> ArgumentParser:
     # todo
     # - save file output paths? (load_stack_trace, load_strace_dump, load_strace_csv, strace_unsafe_commands)
     # - Parallel processing?: download and scan models in parallel
-    # - serialize arg override: don't check for model just use arg given
+    # - model caching arg?
 
     # scan command - main toolchain
     scan = commands.add_parser('scan',
@@ -105,6 +116,21 @@ def _create_parser() -> ArgumentParser:
                       type=str,
                       choices=[m.value[0] for m in SerializationMethod],
                       help="Model serialization to use instead of determining the method dynamically")
+
+    # identify command
+    identify = commands.add_parser('identify',
+                                   help="Identify supported serialization methods for a model")
+    # use either url or file
+    identify_input = identify.add_mutually_exclusive_group(required=True)
+    identify_input.add_argument('-u', '--url',
+                                metavar="<url>",
+                                type=str,
+                                help="URL of model to temporarily download and scan")
+
+    identify_input.add_argument('-f', '--file',
+                                metavar="<file-path>",
+                                type=str,
+                                help="Path to model locally to scan")
 
     return parser
 
