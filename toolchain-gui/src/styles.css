@@ -1,0 +1,14 @@
+body {
+  background-color: #121212;
+  color: #e0e0e0;
+  margin: 0;
+  font-family: Arial, sans-serif;
+}
+
+a, .nav-link {
+  color: #bb86fc !important;
+}
+
+a:hover, .nav-link:hover {
+  color: #ffffff !important;
+}
