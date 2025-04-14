@@ -10,6 +10,7 @@ function ScanModel() {
   const [response, setResponse] = useState(null);
   const [logs, setLogs] = useState([]);            // stores status/output messages
   const [csvData, setCsvData] = useState([]);
+  const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
 
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
@@ -21,6 +22,8 @@ function ScanModel() {
     setResponse(null);
     setLogs([]);                     // clear previous logs
     appendLog("Scanning model...");  // adds message to log
+    setScanCompleted(true);          // reset table view
+
 
     try {
             // include a POST request to your backend with the URL as JSON
@@ -50,6 +53,9 @@ function ScanModel() {
       } else {
         appendLog("Results displayed.");
       }
+
+      setScanCompleted(true); // makes table visible complete after logs + data set
+
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
       appendLog(err.message || String(err));
@@ -94,7 +100,7 @@ function ScanModel() {
         </Col>
       </Row>
 
-      <CsvOutput data={csvData} appendLog={appendLog} />
+      <CsvOutput data={csvData} scanCompleted={scanCompleted} />
 
     </Container>
   );

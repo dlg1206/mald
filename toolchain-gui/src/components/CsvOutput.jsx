@@ -2,7 +2,7 @@ import { Table, Card } from 'react-bootstrap';
 import React, { useEffect } from 'react';
 
 // The 'data' prop is expected to be an array of objects (parsed from CSV).
-function CsvOutput({ data }) {
+function CsvOutput({ data, scanCompleted  }) {
     const isEmpty = !data || data.length === 0;
 
     return (
@@ -10,10 +10,13 @@ function CsvOutput({ data }) {
         <Card.Body>
             <Card.Title>Table Results</Card.Title>
 
-            {isEmpty ? (
+             {/* Wait until scan is complete before showing anything */}
+             {!scanCompleted ? (
+                <p className="text-muted">Awaiting scan results...</p>
+             ) : isEmpty ? (
                 <p>No vulnerabilities in model found.</p>
-            ) : (
-            <div style={{ overflowX: 'auto' }}>
+             ) : (
+             <div style={{ overflowX: 'auto' }}>
                 <Table striped bordered hover variant="dark" responsive>
                     <thead>
                     <tr>
