@@ -7,7 +7,7 @@ RUN git clone $STRACEPY_GITHUB \
     && cd stracepy \
     && python setup.py bdist_wheel
 
-FROM python:3.12-slim AS mal_detect
+FROM python:3.11-slim AS mald
 LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
 LABEL version=1.2.0
 LABEL name="mal-detect"

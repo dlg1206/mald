@@ -55,7 +55,7 @@ def identify(model_file_path: str) -> None:
     """
     try:
         method_names = [m.value[0] for m in determine_serialization_methods(model_file_path)]
-        logger.info(f"Valid serialization methods are: '{"', '".join(method_names)}'")
+        logger.info(f'''Valid serialization methods are: {'", "'.join(method_names)}''')
     except UnknownSerializationMethodError as e:
         logger.warn("No valid serialization methods were found", e)
 
