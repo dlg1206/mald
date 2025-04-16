@@ -34,6 +34,7 @@ class CacheManager:
     def _update_last_accessed(self, model_uid: str) -> None:
         """
         Update the last time a model was accessed
+        todo - have LRU cache to prevent overwriting
 
         :param model_uid: Model UID to update the time of
         """
@@ -51,6 +52,23 @@ class CacheManager:
         logger.debug_msg(f"Caching model from '{model_url}'")
         model_uid = _generate_uid(model_url)
         model_cache_path = asyncio.run(download_model(model_url, self._model_cache_dir, model_uid))
+        logger.debug_msg(f"Model cached to '{model_cache_path}'")
+        self._update_last_accessed(model_uid)
+        return model_uid
+
+    def cache_upload_model(self, model_file_data: bytes) -> str:
+        """
+        Cache a model from a file upload
+
+        :param model_file_data: Raw bytestream data of model
+        :return: UID of model
+        """
+        logger.debug_msg(f"Caching model via file upload")
+        model_uid = _generate_uid(model_file_data)
+        model_cache_path = f"{self._model_cache_dir}/{model_uid}"
+        # save file
+        with open(model_cache_path, 'wb') as f:
+            f.write(model_file_data)
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
         self._update_last_accessed(model_uid)
         return model_uid
@@ -105,6 +123,7 @@ class MaldAPIServer:
             todo - return status?
 
             Body Params
+                application/json
                 url: URL to download model from
             Return codes
                 201: Success, return UID of model
@@ -124,6 +143,30 @@ class MaldAPIServer:
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
 
+        @self._app.route(f"{API_VERSION}/upload", methods=['POST'])
+        def upload():
+            """
+            Save an uploaded file to cache
+            todo - return status?
+
+            Body Params
+                application/octet-stream
+                file body with model file
+            Return codes
+                201: Success, return UID of model
+                400: File missing from body
+                500: Failed to download model
+            """
+            logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/upload")
+            model_file_date = request.data
+            # attempt to cache model
+            try:
+                model_uid = self._cache_manager.cache_upload_model(model_file_date)
+            except Exception as e:
+                return jsonify({'error_msg': str(e)}), 500
+            # successfully downloaded model
+            return jsonify({'model_uid': model_uid}), 201
+
     def run(self):
         """
         Launch the Flask application
@@ -131,11 +174,16 @@ class MaldAPIServer:
         self._app.run(host=self._host, port=self._port, debug=self._debug)
 
 
-def _generate_uid(uri: str) -> str:
+def _generate_uid(uri: str | bytes) -> str:
     """
     Generate a five character uid from a hash of the given uri
 
     :param uri: URI of the resource
     :return: uid hash string
     """
-    return hashlib.md5(uri.encode('utf-8')).hexdigest()[:5]
+    if isinstance(uri, str):
+        encoding = uri.encode('utf-8')
+    else:
+        encoding = uri
+    # else just hash uri
+    return hashlib.md5(encoding).hexdigest()[:5]
