@@ -1,14 +1,21 @@
 import asyncio
 import hashlib
+import os
 import shutil
 import tempfile
 from datetime import datetime
+from io import BytesIO
+from typing import Literal
+from zipfile import ZipFile
 
-from flask import Flask, request, jsonify
+import requests
+from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 
+from nd.model_tracer import StraceCommand
+from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import logger
-from util.model import download_model, determine_serialization_methods
+from util.model import download_model, determine_serialization_methods, SerializationMethod
 
 """
 File: server.py
@@ -18,7 +25,7 @@ Description: Flask API server for hosting the malicious detection as a service
 @author Derek Garcia
 """
 
-API_VERSION = "/v1"
+API_VERSION = "/api/v1"
 DEFAULT_FLASK_PORT = 5000
 
 
@@ -29,12 +36,14 @@ class CacheManager:
         """
         self._root_cache_dir = None
         self._model_cache_dir = None
+        self._strace_cache_dir = None
+        self._vuln_cache_dir = None
         self._index = dict()
 
     def _update_last_accessed(self, model_uid: str) -> None:
         """
         Update the last time a model was accessed
-        todo - have LRU cache to prevent overwriting
+        todo - have LRU cache to prevent exceeding space
 
         :param model_uid: Model UID to update the time of
         """
@@ -73,6 +82,38 @@ class CacheManager:
         self._update_last_accessed(model_uid)
         return model_uid
 
+    def cache_scan(self, model_uid: str, serialization_method: str, use_cache: bool = True) -> str:
+        """
+        Cache a model scan for suspicious commands
+
+        :param model_uid: UID of model to scan
+        :param serialization_method: Serialization method to load model with
+        :param use_cache: Use cached values if available (Default: True)
+        :returns: Path to scan results csv
+        """
+        self._update_last_accessed(model_uid)
+
+        # If using cache and file is saved, return path
+        scan_result_path = self.get_model_result_file_path(model_uid, serialization_method, 'scan')
+        if use_cache and os.path.exists(scan_result_path):
+            logger.debug_msg(f"Using cached scan result '{scan_result_path}'")
+            return scan_result_path
+
+        # If not using cache or no cache available, generate strace dump
+        strace_dump_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-dump')
+        if not (use_cache and os.path.exists(strace_dump_path)):
+            method = SerializationMethod.create(serialization_method)
+            string_loader = method.value[2].format(model_file_path=self.get_model_file_path(model_uid))
+            StraceCommand(strace_dump_path).execute(self.get_model_file_path(model_uid), string_loader)
+        else:
+            logger.debug_msg(f"Using cached strace dump '{strace_dump_path}'")
+
+        # parse strace dump for suspicious commands
+        strace_dump_csv_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-csv')
+        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path, strace_dump_csv_path)
+        unsafe_commands_df.to_csv(scan_result_path, index=False)
+        return scan_result_path
+
     def get_model_file_path(self, model_uid: str) -> str:
         """
         Get model file path from model uid
@@ -81,6 +122,25 @@ class CacheManager:
         :return: Path to model file
         """
         return f"{self._model_cache_dir}/{model_uid}"
+
+    def get_model_result_file_path(self, model_uid: str, serialization_method: str,
+                                   result: Literal['scan', 'strace-dump', 'strace-csv']) -> str:
+        """
+        Get the path to a resulting file of an operation
+
+        :param model_uid: UID of model to get
+        :param serialization_method: Serialization method used during the operation
+        :param result: Result file to get (scan, strace-dump, strace)
+        :return: Path to model file result
+        """
+        file_id = f"{model_uid}-{serialization_method}"
+        match result:
+            case 'strace-dump':
+                return f"{self._strace_cache_dir}/{file_id}.dump"
+            case 'strace-csv':
+                return f"{self._strace_cache_dir}/{file_id}.csv"
+        # default scan
+        return f"{self._vuln_cache_dir}/{file_id}.csv"
 
     @property
     def index(self):
@@ -92,6 +152,8 @@ class CacheManager:
         """
         self._root_cache_dir = tempfile.mkdtemp(prefix='mald-')
         self._model_cache_dir = tempfile.mkdtemp(prefix='model-', dir=self._root_cache_dir)
+        self._strace_cache_dir = tempfile.mkdtemp(prefix='strace-', dir=self._root_cache_dir)
+        self._vuln_cache_dir = tempfile.mkdtemp(prefix='vuln-', dir=self._root_cache_dir)
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
@@ -192,6 +254,7 @@ class MaldAPIServer:
                 400: Missing muid param
                 404: muid is not found
             """
+            logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/identify")
             muid = request.args.get('muid')
             # ensure muid present
             if not muid:
@@ -206,11 +269,104 @@ class MaldAPIServer:
             except Exception as e:
                 return jsonify({'error_msg': str(e)}), 500
 
+        @self._app.route(f"{API_VERSION}/scan", methods=['GET'])
+        def scan():
+            """
+            Identify the types of valid serialization types for a given model
+            todo - return status?
+            Body Params
+                application/octet-stream
+                file body with model file
+                OR
+                application/json
+                url: URL to download model from
+            Return codes
+                200: Success, return zip file of all resulting scans
+                400: Unsupported header or missing required data
+                404: muid is not found
+            """
+            # ensure model is available to use
+            logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/scan")
+            match request.headers.get('Content-Type'):
+                case 'application/json':
+                    data = request.get_json(silent=True)
+                    if not data or 'url' not in data:
+                        return jsonify({'error_msg': "'url' not found in request body"}), 400
+                    muid = _generate_uid(data['url'])
+
+                    # Cache miss: download model
+                    if muid not in self._cache_manager.index:
+                        r = requests.post(
+                            f"http://{self._host}:{self._port}/{API_VERSION}/download",
+                            json=data
+                        )
+                        if r.status_code == 201:
+                            muid = r.json().get('model_uid')
+                        else:
+                            return jsonify({'error_msg': 'Failed to fetch model'}), 500
+
+                case 'application/octet-stream':
+                    raw_data = request.data
+                    if not raw_data:
+                        return jsonify({'error_msg': 'Empty binary body'}), 400
+
+                    muid = _generate_uid(raw_data)
+
+                    # Cache miss: upload model
+                    if muid not in self._cache_manager.index:
+                        r = requests.post(
+                            f"http://{self._host}:{self._port}/{API_VERSION}/upload",
+                            headers={'Content-Type': 'application/octet-stream'},
+                            data=raw_data
+                        )
+                        if r.status_code == 201:
+                            muid = r.json().get('model_uid')
+                        else:
+                            return jsonify({'error_msg': 'Failed to upload model'}), 500
+
+                case _:
+                    return jsonify({
+                        'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
+                    }), 400
+
+            # Get serialization methods
+            r = requests.get(f"http://{self._host}:{self._port}/{API_VERSION}/identify?muid={muid}")
+            if r.status_code != 200:
+                return jsonify({'error_msg': 'No supported serialization methods'}), 400
+            methods = r.json().get('serialized_methods', [])
+            if not methods:
+                return jsonify({'error_msg': 'No valid serialization methods found'}), 400
+
+            try:
+                # perform actual scans
+                result_files = [self._cache_manager.cache_scan(muid, m) for m in r.json()['serialized_methods']]
+                # compress results
+                memory_file = BytesIO()
+                with ZipFile(memory_file, 'w') as zf:
+                    for file_path in result_files:
+                        zf.write(file_path, arcname=file_path.split(os.sep)[-1])
+                memory_file.seek(0)
+
+                # return zipped contents
+                return send_file(
+                    memory_file,
+                    mimetype='application/zip',
+                    as_attachment=True,
+                    download_name=f"{muid}_scan_results.zip"
+                ), 200
+            except Exception as e:
+                return jsonify({'error_msg': str(e)}), 500
+
+        @self._app.errorhandler(404)
+        def not_found_error(e):
+            return jsonify({'error_msg': 'Resource not found'}), 404
+
     def run(self):
         """
         Launch the Flask application
         """
-        self._app.run(host=self._host, port=self._port, debug=self._debug)
+        # no reload so no 2 cache directories
+        self._app.run(host=self._host, port=self._port, debug=self._debug, use_reloader=False)
 
 
 def _generate_uid(uri: str | bytes) -> str:

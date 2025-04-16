@@ -112,5 +112,4 @@ def server(host: str, port: int, debug: bool) -> None:
     :param debug: Enable debug logging
     """
     with CacheManager() as cm:
-        api_server = MaldAPIServer(cm, host=host, port=port, debug=debug)
-        api_server.run()
+        MaldAPIServer(cm, host=host, port=port, debug=debug).run()
