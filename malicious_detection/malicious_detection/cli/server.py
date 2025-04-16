@@ -8,7 +8,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 
 from util.logger import logger
-from util.model import download_model
+from util.model import download_model, determine_serialization_methods
 
 """
 File: server.py
@@ -72,6 +72,19 @@ class CacheManager:
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
         self._update_last_accessed(model_uid)
         return model_uid
+
+    def get_model_file_path(self, model_uid: str) -> str:
+        """
+        Get model file path from model uid
+
+        :param model_uid: UID of model to get
+        :return: Path to model file
+        """
+        return f"{self._model_cache_dir}/{model_uid}"
+
+    @property
+    def index(self):
+        return self._index
 
     def __enter__(self):
         """
@@ -166,6 +179,32 @@ class MaldAPIServer:
                 return jsonify({'error_msg': str(e)}), 500
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
+
+        @self._app.route(f"{API_VERSION}/identify", methods=['GET'])
+        def identify():
+            """
+            Identify the types of valid serialization types for a given model
+            todo - return status?
+            Request Params
+                muid: UID of cached model to use
+            Return codes
+                200: Success, return list of valid serialization methods
+                400: Missing muid param
+                404: muid is not found
+            """
+            muid = request.args.get('muid')
+            # ensure muid present
+            if not muid:
+                return jsonify({'error_msg': "Missing 'muid' argument"}), 400
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return jsonify({'error_msg': f"muid '{muid}' not found"}), 404
+            try:
+                method_names = [m.value[0] for m
+                                in determine_serialization_methods(self._cache_manager.get_model_file_path(muid))]
+                return jsonify({"serialized_methods": method_names})
+            except Exception as e:
+                return jsonify({'error_msg': str(e)}), 500
 
     def run(self):
         """
