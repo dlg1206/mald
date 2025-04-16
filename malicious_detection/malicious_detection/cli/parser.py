@@ -107,4 +107,21 @@ def create_parser() -> ArgumentParser:
     _add_serialization_method(strace)
     _add_output_path(strace, "Path to save dump file")
 
+    # server command
+    server = commands.add_parser('server', help="Launch API server for CLI methods")
+    server.add_argument('-H', '--host',
+                        metavar="<domain>",
+                        type=str,
+                        help="Host of API server (Default: localhost)",
+                        default="localhost")
+
+    server.add_argument('-p', '--port',
+                        metavar="<port>",
+                        type=int,
+                        help="Port of API server (Default: 5000)",
+                        default=5000)
+    server.add_argument('-d', '--debug',
+                        action="store_true",
+                        help="Enable debug logging (Default: False)",
+                        default=False)
     return parser

@@ -1,6 +1,7 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
+from cli.server import CacheManager, MaldAPIServer
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from util.logger import logger
@@ -100,3 +101,16 @@ def strace(model_file_path: str, serialization_method: str, output_path: str, mo
         StraceCommand(output_path).execute(model_file_path, string_loader)
 
     logger.info(f"strace {mode} saved to '{output_path}'")
+
+
+def server(host: str, port: int, debug: bool) -> None:
+    """
+    Launch mald API server
+
+    :param host: Host of API server
+    :param port: Port of API server
+    :param debug: Enable debug logging
+    """
+    with CacheManager() as cm:
+        api_server = MaldAPIServer(cm, host=host, port=port, debug=debug)
+        api_server.run()

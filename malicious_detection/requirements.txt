@@ -1,3 +1,4 @@
+# serialization
 joblib==1.2.0
 numpy==1.23.5
 pandas==1.5.3
@@ -5,5 +6,10 @@ tensorflow==2.16.1
 torch==2.2.2
 onnx==1.16.0
 dill==0.4.0
-tqdm==4.67.1
+# download
 aiohttp==3.11.16
+# api server
+Flask==3.1.0
+flask-cors==5.0.1
+# util
+tqdm==4.67.1

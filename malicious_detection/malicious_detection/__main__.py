@@ -2,7 +2,7 @@ import asyncio
 from argparse import Namespace
 from tempfile import TemporaryDirectory
 
-from cli.command import scan, identify, stack_trace, strace
+from cli.command import scan, identify, strace, server
 from cli.parser import create_parser
 from util.logger import Level, logger
 from util.model import download_model
@@ -21,6 +21,11 @@ def _execute(args: Namespace) -> None:
 
     :param args: args to get command details from
     """
+    # Launch server
+    if args.command == "server":
+        server(args.host, args.port, args.debug)
+        return
+    # else use CLI
     with TemporaryDirectory() as tmp_root_dir:
         model_file_path = asyncio.run(download_model(args.url, tmp_root_dir)) if args.url else args.file
         match args.command:

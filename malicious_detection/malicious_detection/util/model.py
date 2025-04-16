@@ -161,16 +161,20 @@ def determine_serialization_methods(model_file_path: str) -> List[SerializationM
 #
 
 
-async def download_model(model_url: str, download_directory: str) -> str:
+async def download_model(model_url: str, download_directory: str, file_name: str = None) -> str:
     """
     Download a model from a url
 
     :param model_url: URL of model to download
     :param download_directory: Path to directory to download model to
+    :param file_name: Optional name to rename file
     :raises ClientResponseError: Failed to download model
     :returns: Path to where model was downloaded
     """
-    download_path = f"{download_directory}/{model_url.split('/')[-1]}"
+    if file_name:
+        download_path = f"{download_directory}/{file_name}"
+    else:
+        download_path = f"{download_directory}/{model_url.split('/')[-1]}"
     logger.debug_msg(f"Downloading {model_url}")
     timer = Timer()
     async with aiohttp.ClientSession() as session:
