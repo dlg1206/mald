@@ -12,3 +12,9 @@ a, .nav-link {
 a:hover, .nav-link:hover {
   color: #ffffff !important;
 }
+
+.input-muted {
+  background-color: #e4e4e4f8 !important; /* very light gray */
+  border-color: #e4e4e4f8 !important;     /* soft border */
+  opacity: 0.6;
+}

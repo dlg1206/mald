@@ -11,6 +11,7 @@ function ScanModel() {
   const [logs, setLogs] = useState([]);            // stores status/output messages
   const [csvData, setCsvData] = useState([]);
   const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
+  const [folderFiles, setFolderFiles] = useState([]);       // for model folder uplaod 
 
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
@@ -21,26 +22,26 @@ function ScanModel() {
     setLoading(true);   // show loading state
     setResponse(null);
     setLogs([]);                     // clear previous logs
+    setCsvData([]);
     appendLog("Scanning model...");  // adds message to log
     setScanCompleted(true);          // reset table view
 
 
     try {
-            // include a POST request to your backend with the URL as JSON
+      const formData = new FormData();
 
+      if (url) {
+        formData.append("url", url);
+      } else {
+        folderFiles.forEach((file) => {
+          formData.append("folder", file); // multiple entries with same key
+        });
+      }
+  
       const res = await fetch('http://localhost:8000/scan-url', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'  // Tells backend we're sending JSON
-        },
-        body: JSON.stringify({ url })         // Converts { url } into JSON string
+        body: formData
       });
-
-      const data = await res.json();          // Parse response JSON
-      setResponse(data);                      // Store backend response in state
-      appendLog("Scanning Complete!.");
-      
-      // if 
 
       const csvText = await res.text();
       appendLog("Parsing results...");
@@ -74,14 +75,39 @@ function ScanModel() {
               <Card.Title>Scan AI Model </Card.Title>
 
               <Form onSubmit={handleSubmit}>
-                <Form.Group controlId="formUrl">
+                <Form.Group 
+                controlId="formUrl"
+                >
                   <Form.Label>Insert the link of an open source model you want to scan.</Form.Label>
                   <Form.Control
                     type="url"
                     placeholder="https://example.com"
                     value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setUrl(e.target.value);
+                      setFolderFiles([]);  // disable the folder it input given for url 
+                    }}
+                    disabled={folderFiles.length > 0} // Disable if folder is uploaded
+                    className={folderFiles.length > 0 ? 'input-muted' : ''}
+                  />
+                </Form.Group>
+                <p></p> 
+                <div className="mx-auto" style={{ width: '50px' }}><p>- OR -</p> </div>
+                <Form.Group 
+                controlId="formFolder" 
+                >
+                  <Form.Label>Upload a model folder.</Form.Label>
+                  <Form.Control
+                    type="file"
+                    multiple
+                    webkitdirectory="true"
+                    directory=""
+                    onChange={(e) => {
+                      setFolderFiles(Array.from(e.target.files));
+                      setUrl('');    
+                    }}
+                    disabled={url.trim().length > 0} // Disable if URL is typed
+                    className={url.trim().length > 0 ? 'input-muted' : ''}
                   />
                 </Form.Group>
 

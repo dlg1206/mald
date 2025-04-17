@@ -9,7 +9,7 @@ function NavBar() {
         <Navbar.Toggle aria-controls="basic-navbar-nav" />
         <Navbar.Collapse id="basic-navbar-nav">
           <Nav>
-            <LinkContainer to="/scan">
+            <LinkContainer to="/">
               <Nav.Link>Scan Model</Nav.Link>
             </LinkContainer>
           </Nav>

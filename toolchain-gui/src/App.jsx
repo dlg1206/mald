@@ -8,7 +8,7 @@ function App() {
       <NavBar />
       <main className="p-4 bg-dark text-light" style={{ minHeight: '100vh' }}>
         <Routes>
-          <Route path="/scan" element={<ScanModel />} />
+          <Route path="/" element={<ScanModel />} />
         </Routes>
       </main>
     </>
