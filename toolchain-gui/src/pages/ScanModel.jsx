@@ -3,6 +3,7 @@ import { Form, Button, Card, Container, Row, Col } from 'react-bootstrap';
 import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput'; 
 //import { parseCsv } from '../utils/parseCsv';     
+import axios from 'axios';
 
 function ScanModel() {
   const [url, setUrl] = useState('');
@@ -28,15 +29,11 @@ function ScanModel() {
 
     try {
       const formData = new FormData();
-
+      console.log(formData);
+      console.log(e);
       if (url) {
           formData.append("url", url);
-	  const csvresult = await fetch('/calldocker', {
-	      method: 'POST',
-	      body: url
-	  })
-	  .catch( error => { consol.error('Error:', error);});
-	  setCsvData(csvresult);
+	  const response = await axios.post(url);
 	  // printing logs
 	  if (parsed.length < 2) {
 	    appendLog("No vulnerabilities in model found.");

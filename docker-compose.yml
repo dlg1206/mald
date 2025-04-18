@@ -1,21 +1,25 @@
 version: '3.8'
 services:
   webapp:
-    build: ./toolchain-gui
+    build: 
+      context: ./toolchain-gui
+      dockerfile: Dockerfile
     ports:
       - "3000:3000"
-    depends_on:
-      - backend
 
   backend:
-    build: ./backend
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
     ports:
       - "4000:4000"
     environment:
       - FLASK_APP=app.py
 
   api:
-    build: ./malicious_detection
+    build: 
+      context: ./malicious_detection
+      dockerfile: Dockerfile
     ports:
       - "5000:5000"
 

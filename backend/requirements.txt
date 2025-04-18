@@ -2,3 +2,5 @@ eventlet==0.34.3
 flask==3.0.0
 flask-socketio==5.3.6
 flask-cors==4.0.0
+docker==7.1.0
+pycurl==7.45.4
