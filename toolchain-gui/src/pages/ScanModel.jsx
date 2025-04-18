@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Form, Button, Card, Container, Row, Col } from 'react-bootstrap';
 import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput'; 
-import { parseCsv } from '../utils/parseCsv';     
+//import { parseCsv } from '../utils/parseCsv';     
 
 function ScanModel() {
   const [url, setUrl] = useState('');
@@ -26,37 +26,28 @@ function ScanModel() {
     appendLog("Scanning model...");  // adds message to log
     setScanCompleted(true);          // reset table view
 
-
     try {
       const formData = new FormData();
 
       if (url) {
-        formData.append("url", url);
+          formData.append("url", url);
+	  const csvresult = await fetch('/calldocker', {
+	      method: 'POST',
+	      body: url
+	  })
+	  .catch( error => { consol.error('Error:', error);});
+	  setCsvData(csvresult);
+	  // printing logs
+	  if (parsed.length < 2) {
+	    appendLog("No vulnerabilities in model found.");
+	  }
+	  setScanComplete(true);
       } else {
         folderFiles.forEach((file) => {
           formData.append("folder", file); // multiple entries with same key
         });
       }
   
-      const res = await fetch('http://localhost:8000/scan-url', {
-        method: 'POST',
-        body: formData
-      });
-
-      const csvText = await res.text();
-      appendLog("Parsing results...");
-
-      const parsed = parseCsv(csvText);
-      setCsvData(parsed);
-
-      if (parsed.length === 0) {
-        appendLog("No vulnerabilities in model found.");
-      } else {
-        appendLog("Results displayed.");
-      }
-
-      setScanCompleted(true); // makes table visible complete after logs + data set
-
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
       appendLog(err.message || String(err));
