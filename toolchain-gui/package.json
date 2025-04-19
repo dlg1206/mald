@@ -41,5 +41,6 @@
   "bugs": {
     "url": "https://github.com/ICS-496-Capstone/huggingface-api/issues"
   },
+  "proxy": "http://localhost:3000",
   "homepage": "/"
 }

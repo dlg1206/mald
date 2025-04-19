@@ -25,29 +25,42 @@ function ScanModel() {
     setLogs([]);                     // clear previous logs
     setCsvData([]);
     appendLog("Scanning model...");  // adds message to log
-    setScanCompleted(true);          // reset table view
-
+    setScanCompleted(false);          // reset table view
+    //appendLog(e);
+    appendLog(url);
     try {
       const formData = new FormData();
-      console.log(formData);
-      console.log(e);
+      //console.log(formData);
+      //console.log(e);
       if (url) {
           formData.append("url", url);
-	  const response = await axios.post(url);
-	  // printing logs
-	  if (parsed.length < 2) {
-	    appendLog("No vulnerabilities in model found.");
-	  }
-	  setScanComplete(true);
       } else {
         folderFiles.forEach((file) => {
           formData.append("folder", file); // multiple entries with same key
         });
       }
-  
+      const backendEndpoint = "/scanner";
+      const res = await axios.post(backendEndpoint, formData, {
+        headers: {
+	  'Content-Type':'multipart/form-data',
+	},
+	resonseType: 'blob'
+      });
+      // response
+      appendLog("Scan completed successfully.");
+      const text = await res.data.text();
+      const { data, errors } = Papa.parse( text, { header:true, skipEmptyLines:true, });
+      if (errors.length > 0) {
+	appendLog("Error parsing CSV.");
+	consol.error(errors);
+      } else {
+	setCsvData(data);
+	appendLog("${data.length} rows parsed from CSV.");
+	setScanComplete(true);
+      }
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
-      appendLog(err.message || String(err));
+      appendLog(err.message || JSON.stringify(err));
     } finally {
       setLoading(false);              // Stop loading state
     }
@@ -69,7 +82,7 @@ function ScanModel() {
                   <Form.Label>Insert the link of an open source model you want to scan.</Form.Label>
                   <Form.Control
                     type="url"
-                    placeholder="https://example.com"
+                    placeholder="https://example.com/model"
                     value={url}
                     onChange={(e) => {
                       setUrl(e.target.value);

@@ -13,6 +13,7 @@ from zipfile import ZipFile
 app = Flask(__name__)
 #app.config.from_object("src.config.Config")
 #CORS(app, resources={r"/*": {"origins": "*"}})
+CORS(app)
 socketit = SocketIO(app, manage_session=False, logger=False)
 
 #app.config["USER_PATH"] = "/app/user"
@@ -40,26 +41,57 @@ def parse_csv(csv_text):
 def hello_world():
     return jsonify(status="api is up!"), 200
 
-@app.route("/calldocker", methods=["GET"])
+@app.route("/scanner", methods=["POST"])
 def sendrequest():
-    inputurl = request.get_json()
-    headers = ["Content-Type: application/json"]
-    datafield = ["{\"url\":\"{inputurl['body']}\"}"]
-    buffer = BytesIO()
-    path = 'out/results.zip'
-    with open( path, 'wb' ) as f:
-        curl = pycurl.Curl()
-        curl.setopt(curl.URL, "http://localhost:5000/api/v1/scan")
-        curl.setopt(curl.HTTPHEADER, headers)
-        curl.setopt(curl.POSTFIELDS, datafield)
-        curl.setopt(curl.WRITEDATA, f)
-        curl.perform()
-        curl.close()
-        
-    unzipresult(path)
-    csvreturn = parse_csv(path[:-4])    
+    input_url = request.form.get("url")
+    folder_files = request.files.getlist("folder")
 
-    return csvreturn
+    if input_url:
+#        headers = {
+#            "Content-Type": "application/json"
+#        }
+        payload = {
+            "url": input_url
+        }
+
+        scan_response = requests.get(
+            "http://localhost:5000/api/v1/scan",
+#            headers=headers,
+            json=payload
+            )
+    elif folder_files:
+        return jsonify({"error": "File function not implemented yet"}), 400
+    else:
+        return jsonify({"error": "No input provided"}), 400
+
+    if scan_response.status_code != 200:
+        return jsonify({
+            "error": "Backend scan failed",
+            "details": scan_response.text
+        }), scan_response.status_code
+
+    zip_bytes = io.BytesIO(scan_response.content)
+    with zipfile.ZipFile(zip_bytes, 'r') as zip_ref:
+        csv_files = [f for f in zip_ref.namelist() if f.endswith(".csv")]
+        if not csv_files:
+            return jsonify({"error": "No CSV file found in scan result"}), 400
+
+            # Read and return first CSV file
+        with zip_ref.open(csv_files[0]) as csv_file:
+            decoded = csv_file.read().decode("utf-8")
+            return Response(decoded, mimetype="text/csv")
+
+    except Exception as e:
+        return jsonify({"error": str(e)}),500
+
+#    with open( path, 'wb' ) as f:
+#        curl = pycurl.Curl()
+#        curl.setopt(curl.URL, "http://localhost:5000/api/v1/scan")
+#        curl.setopt(curl.HTTPHEADER, headers)
+#        curl.setopt(curl.POSTFIELDS, datafield)
+#        curl.setopt(curl.WRITEDATA, f)
+#        curl.perform()
+#        curl.close()
     
 #@app.route("/project", methods=["POST"])
 #def opendocker(url):

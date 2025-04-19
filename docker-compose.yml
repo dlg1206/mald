@@ -3,6 +3,7 @@ services:
     build: 
       context: ./malicious_detection
       dockerfile: Dockerfile
+    command: -l DEBUG server -H 0.0.0.0
     ports:
       - "5000:5000"
 
