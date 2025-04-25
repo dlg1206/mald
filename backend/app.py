@@ -15,8 +15,8 @@ socketit = SocketIO(app, manage_session=False, logger=False)
 # get defined endpoints
 MALD_SERVICE_HOST = os.getenv('MALD_SERVICE_HOST', 'localhost')
 MALD_SERVICE_PORT = os.getenv('MALD_SERVICE_PORT', 5000)
-HOST = os.getenv('BACKEND_HOST', 'localhost')
-PORT = os.getenv('BACKEND_HOST', 5000)
+HOST = os.getenv('HOST', 'localhost')
+PORT = os.getenv('PORT', 5000)
 
 
 def unzipresult(zippath):
