@@ -1,4 +1,24 @@
+# Model Analysis
+
+## Pre-requisites
+
+- Python 3.11+
+- Pip
+- Git
+- SSH key for huggingface
+- Huggingface account
+- Dependencies on requirements.txt
+- strace2csv from https://github.com/bmwcarit/stracepy
+
+## Folders
+
+- `scripts`: Contains the source code for the analysis.
+
 # Scripts Folder
+
+## Set up
+
+1. Get an SSH key and set it up: https://huggingface.co/docs/hub/en/security-git-ssh
 
 ## model_tracer.py
 
@@ -32,3 +52,5 @@ To run the file, from the home directory run
 
 This file allows you to analyze the bytes of the model file using pickletools. It will show in human readable form the
 bytes of the pickle file.
+
+

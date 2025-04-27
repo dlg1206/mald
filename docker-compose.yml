@@ -1,0 +1,32 @@
+services:
+  api:
+    build: 
+      context: ./malicious_detection
+      dockerfile: Dockerfile
+    command: -l DEBUG server -H 0.0.0.0
+    ports:
+      - "5000:5000"
+
+  webapp:
+    build: 
+      context: ./toolchain-gui
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+      - api
+
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      HOST: "0.0.0.0"
+      PORT: 4000
+      MALD_SERVICE_HOST: "api"
+      MALD_SERVICE_PORT: 5000
+
+    ports:
+      - "4000:4000"
+
