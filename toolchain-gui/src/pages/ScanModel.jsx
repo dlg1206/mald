@@ -10,6 +10,7 @@ function ScanModel() {
   const [loading, setLoading] = useState(false);   // sets loading state of button
   const [response, setResponse] = useState(null);
   const [logs, setLogs] = useState([]);            // stores status/output messages
+  const [selectedSerialization, setSelectedSerialization] = useState('');   // dropdown selection
   const [csvData, setCsvData] = useState([]);
   const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
   const [folderFiles, setFolderFiles] = useState([]);       // for model folder uplaod 
@@ -24,8 +25,26 @@ function ScanModel() {
     setResponse(null);
     setLogs([]);                     // clear previous logs
     setCsvData([]);
-    appendLog("Scanning model...");  // adds message to log
     setScanCompleted(false);          // reset table view
+
+    // Show alert if not all required part are filled in
+    let errorMessage = '';
+
+    if (!url && folderFiles.length === 0) {
+      errorMessage += "- Please provide either a URL or upload a folder.\n";
+    }
+  
+    if (!selectedSerialization) {
+      errorMessage += "- Please select a serialization method.\n";
+    }
+  
+    if (errorMessage) {
+      alert(`Form Incomplete:\n\n${errorMessage}`);
+      setLoading(false);
+      return; // Cancel form submit
+    }
+
+    appendLog("Scanning model...");  // adds message to log
     //appendLog(e);
     appendLog(url);
     try {
@@ -39,12 +58,13 @@ function ScanModel() {
           formData.append("folder", file); // multiple entries with same key
         });
       }
+      formData.append("serialization", selectedSerialization);
       const backendEndpoint = "/scanner";
-      const res = await axios.post(backendEndpoint, formData, {
+      const res = await axios.post(backendEndpoint, formData, {    // call to backend with the form data
         headers: {
 	  'Content-Type':'multipart/form-data',
 	},
-	resonseType: 'blob'
+	responseType: 'blob'
       });
       // response
       appendLog("Scan completed successfully.");
@@ -56,7 +76,7 @@ function ScanModel() {
       } else {
 	setCsvData(data);
 	appendLog("${data.length} rows parsed from CSV.");
-	setScanComplete(true);
+	setScanCompleted(true);
       }
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
@@ -110,6 +130,25 @@ function ScanModel() {
                     disabled={url.trim().length > 0} // Disable if URL is typed
                     className={url.trim().length > 0 ? 'input-muted' : ''}
                   />
+                </Form.Group>
+
+                <Form.Group controlId="SerializationSelect">
+                  <Form.Label>Select a serialization method</Form.Label>
+                  <Form.Select
+                    value={selectedSerialization}
+                    onChange={(e) => setSelectedSerialization(e.target.value)}
+                    className="white-dropdown mt-1"
+                  >
+                    <option value="">-- Please choose an option --</option>
+                    <option value="tensorflow">Tensorflow</option>
+                    <option value="numpy">Numpy</option>
+                    <option value="onnx">Onnx</option>
+                    <option value="torchscript">Torchscript</option>
+                    <option value="joblib">Joblib</option>
+                    <option value="dill">Dill</option>
+                    <option value="pickle">Pickle</option>
+                    <option value="torch">Torch</option>
+                  </Form.Select>
                 </Form.Group>
 
                 <Button variant="primary" type="submit" disabled={loading} className="mt-3">
