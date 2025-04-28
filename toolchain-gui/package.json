@@ -10,7 +10,7 @@
     "format": "prettier --write ./src"
   },
   "keywords": [],
-  "author": "Your Name",
+  "author": "Seri Nakamura",
   "license": "MIT",
   "dependencies": {
     "bootstrap": "^5.3.5",
@@ -32,5 +32,13 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ICS-496-Capstone/huggingface-api.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ICS-496-Capstone/huggingface-api/issues"
+  },
+  "homepage": "/"
 }
