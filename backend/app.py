@@ -1,10 +1,11 @@
+import csv
 import io
+import logging
 import os
 import zipfile
-from zipfile import ZipFile
-import logging
+
 import requests
-from flask import Flask, request, jsonify, Response
+from flask import Flask, request, jsonify
 from flask_cors import CORS
 from flask_socketio import SocketIO
 
@@ -63,7 +64,7 @@ def sendrequest():
     try:
         logging.info(f'attempt unzip')
         logging.info(str(scan_response))
-        zip_bytes = io.BytesIO(scan_response.content.read())
+        zip_bytes = io.BytesIO(scan_response.content)
         all_csv_data = []
 
         with zipfile.ZipFile(zip_bytes) as z:
@@ -74,9 +75,8 @@ def sendrequest():
                         reader = csv.DictReader(decoded)
                         # each csv parsed into a list of rows
                         data = [row for row in reader]
-                        all_csv_data.append({'filename':filename, 'data':data})
-        
-        
+                        all_csv_data.append({'filename': filename, 'data': data})
+
         return jsonify(all_csv_data)
 
     except Exception as e:
