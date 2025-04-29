@@ -274,6 +274,8 @@ class MaldAPIServer:
             """
             Identify the types of valid serialization types for a given model
             todo - return status?
+            URL Params
+                sm: Serialization Method - optional
             Body Params
                 application/octet-stream
                 file body with model file
@@ -287,6 +289,7 @@ class MaldAPIServer:
             """
             # ensure model is available to use
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/scan")
+
             match request.headers.get('Content-Type'):
                 case 'application/json':
                     data = request.get_json(silent=True)
@@ -328,18 +331,21 @@ class MaldAPIServer:
                     return jsonify({
                         'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
                     }), 400
-
-            # Get serialization methods
-            r = requests.get(f"http://{self._host}:{self._port}/{API_VERSION}/identify?muid={muid}")
-            if r.status_code != 200:
-                return jsonify({'error_msg': 'No supported serialization methods'}), 400
-            methods = r.json().get('serialized_methods', [])
-            if not methods:
-                return jsonify({'error_msg': 'No valid serialization methods found'}), 400
-
+            # brute force serialization method if one is not provided
+            if request.args.get('sm'):
+                methods = [request.args.get('sm')]
+            else:
+                # Get serialization methods
+                r = requests.get(f"http://{self._host}:{self._port}/{API_VERSION}/identify?muid={muid}")
+                if r.status_code != 200:
+                    return jsonify({'error_msg': 'No supported serialization methods'}), 400
+                methods = r.json().get('serialized_methods', [])
+                if not methods:
+                    return jsonify({'error_msg': 'No valid serialization methods found'}), 400
+                methods = r.json()['serialized_methods']
             try:
                 # perform actual scans
-                result_files = [self._cache_manager.cache_scan(muid, m) for m in r.json()['serialized_methods']]
+                result_files = [self._cache_manager.cache_scan(muid, m) for m in methods]
                 # compress results
                 memory_file = BytesIO()
                 with ZipFile(memory_file, 'w') as zf:
