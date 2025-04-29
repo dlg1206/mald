@@ -2,13 +2,14 @@ import io
 import os
 import zipfile
 from zipfile import ZipFile
-
+import logging
 import requests
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 from flask_socketio import SocketIO
 
 app = Flask(__name__)
+app.config['DEBUG'] = True
 CORS(app)
 socketit = SocketIO(app, manage_session=False, logger=False)
 
@@ -16,13 +17,7 @@ socketit = SocketIO(app, manage_session=False, logger=False)
 MALD_SERVICE_HOST = os.getenv('MALD_SERVICE_HOST', 'localhost')
 MALD_SERVICE_PORT = os.getenv('MALD_SERVICE_PORT', 5000)
 HOST = os.getenv('HOST', 'localhost')
-PORT = os.getenv('PORT', 5000)
-
-
-def unzipresult(zippath):
-    zipfolderpath = zippath[:-4]
-    with ZipFile(zippath, 'r') as zipObj:
-        zipObj.extractall(path=zipfolderpath)
+PORT = os.getenv('PORT', 4000)
 
 
 def parse_csv(csv_text):
@@ -50,7 +45,7 @@ def sendrequest():
 
     if input_url:
         scan_response = requests.get(
-            f"http://{MALD_SERVICE_HOST}:{MALD_SERVICE_PORT}/api/v1/scan",
+            f"http://{MALD_SERVICE_HOST}:{MALD_SERVICE_PORT}/api/v1/scan?sm=tensorflow",
             headers={"Content-Type": "application/json"},
             json={"url": input_url}
         )
@@ -66,16 +61,23 @@ def sendrequest():
         }), scan_response.status_code
 
     try:
-        zip_bytes = io.BytesIO(scan_response.content)
-        with zipfile.ZipFile(zip_bytes, 'r') as zip_ref:
-            csv_files = [f for f in zip_ref.namelist() if f.endswith(".csv")]
-            if not csv_files:
-                return jsonify({"error": "No CSV file found in scan result"}), 400
+        logging.info(f'attempt unzip')
+        logging.info(str(scan_response))
+        zip_bytes = io.BytesIO(scan_response.content.read())
+        all_csv_data = []
 
-                # Read and return first CSV file
-            with zip_ref.open(csv_files[0]) as csv_file:
-                decoded = csv_file.read().decode("utf-8")
-                return Response(decoded, mimetype="text/csv")
+        with zipfile.ZipFile(zip_bytes) as z:
+            for filename in z.namelist():
+                if filename.endswith('.csv'):
+                    with z.open(filename) as f:
+                        decoded = io.TextIOWrapper(f, encoding='utf-8', errors='replace')
+                        reader = csv.DictReader(decoded)
+                        # each csv parsed into a list of rows
+                        data = [row for row in reader]
+                        all_csv_data.append({'filename':filename, 'data':data})
+        
+        
+        return jsonify(all_csv_data)
 
     except Exception as e:
         # failed to export file

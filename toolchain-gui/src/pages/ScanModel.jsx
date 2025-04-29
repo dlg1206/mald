@@ -4,6 +4,7 @@ import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput'; 
 //import { parseCsv } from '../utils/parseCsv';     
 import axios from 'axios';
+//import Papa from 'papaparse';
 
 function ScanModel() {
   const [url, setUrl] = useState('');
@@ -17,7 +18,7 @@ function ScanModel() {
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
   };
-
+  
   const handleSubmit = async (e) => {
     e.preventDefault(); // prevents page reload
     setLoading(true);   // show loading state
@@ -48,16 +49,14 @@ function ScanModel() {
       });
       // response
       appendLog("Scan completed successfully.");
-      const text = await res.data.text();
-      const { data, errors } = Papa.parse( text, { header:true, skipEmptyLines:true, });
-      if (errors.length > 0) {
-	appendLog("Error parsing CSV.");
-	consol.error(errors);
-      } else {
-	setCsvData(data);
-	appendLog("${data.length} rows parsed from CSV.");
-	setScanComplete(true);
-      }
+      const csvdata = await res.data.json();
+      consol.log(csvdata);
+
+      //} else {
+//	setCsvData(data);
+//	appendLog("${data.length} rows parsed from CSV.");
+//	setScanComplete(true);
+ //     }
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
       appendLog(err.message || JSON.stringify(err));
