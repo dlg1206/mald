@@ -62,8 +62,7 @@ def sendrequest():
         }), scan_response.status_code
 
     try:
-        logging.info(f'attempt unzip')
-        logging.info(str(scan_response))
+        logging.info('attempt unzip')
         zip_bytes = io.BytesIO(scan_response.content)
         all_csv_data = []
 
@@ -76,7 +75,8 @@ def sendrequest():
                         # each csv parsed into a list of rows
                         data = [row for row in reader]
                         all_csv_data.append({'filename': filename, 'data': data})
-
+        
+        logging.info('unzip finished')
         return jsonify(all_csv_data)
 
     except Exception as e:

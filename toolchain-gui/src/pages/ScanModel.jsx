@@ -49,8 +49,9 @@ function ScanModel() {
       });
       // response
       appendLog("Scan completed successfully.");
-      const csvdata = await res.data.json();
-      consol.log(csvdata);
+      const csvdata = await res.filename;
+      appendLog(JSON.stringify(csvdata));
+      appendLog("returned stuff");
 
       //} else {
 //	setCsvData(data);
