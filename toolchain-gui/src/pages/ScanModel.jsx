@@ -39,7 +39,7 @@ function ScanModel() {
       //console.log(formData);
       //console.log(e);
       if (url) {
-        appendLog("Reading url : ", url);  // adds message to log
+        appendLog("Reading url : " + url);  // adds message to log
         formData.append("url", url);
       } else {
         appendLog("Reading files...");
@@ -63,8 +63,24 @@ function ScanModel() {
       appendLog(data[0].data.length + " rows parsed from malicious detection result");
       setScanCompleted(true);
     } catch (err) {
-      setResponse({ error: 'Error reaching backend' });   // If request fails, show this
-      appendLog(err.message || JSON.stringify(err));
+      if (err.response) {
+	if ( err.response.status === 400 ) {
+	  appendLog("Serialization method required.");
+	}
+	else if ( err.response.status === 500 ) {
+	  appendLog("Server error occured. Please try a valid model file.");
+	}
+	else {
+	  appendLog(`Error: ${err.response.status} - ${err.response.data?.message}`);
+	}
+    }
+    else if (err.request) {
+      appendLog("No response from backend");
+    }
+    else {
+      appendLog(`Error: ${err.message}`);
+    }
+    setResponse({ error: 'Error reaching backend' });
     } finally {
       setLoading(false);              // Stop loading state
     }

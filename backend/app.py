@@ -49,11 +49,15 @@ def hello_world():
 def sendrequest():
     input_url = request.form.get("url")
     folder_files = request.files.getlist("folder")
-    serialization_method = request.files.getlist("serialization")
+    serialization_method = request.form.get("serialization")
 
     if input_url:
+        accessUrl = f"http://{MALD_SERVICE_HOST}:{MALD_SERVICE_PORT}/api/v1/scan"
+        if serialization_method:
+            accessUrl = f"http://{MALD_SERVICE_HOST}:{MALD_SERVICE_PORT}/api/v1/scan?sm={serialization_method}"
+
         scan_response = requests.get(
-            f"http://{MALD_SERVICE_HOST}:{MALD_SERVICE_PORT}/api/v1/scan?sm=tensorflow",
+            accessUrl,
             headers={"Content-Type": "application/json"},
             json={"url": input_url}
         )
