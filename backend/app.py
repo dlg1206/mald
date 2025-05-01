@@ -21,17 +21,23 @@ HOST = os.getenv('HOST', 'localhost')
 PORT = os.getenv('PORT', 4000)
 
 
-def parse_csv(csv_text):
-    lines = csv_text.strip().split('\n')
-    headers = lines[0].split(',')
+def parse_csv(res_content):
+    print('attempt unzip')
+    zip_bytes = io.BytesIO(res_content)
+    all_csv_data = []
 
-    result = []
-    for line in lines[1:]:
-        values = line.split(',')
-        obj = {header: value for header, value in zip(headers, values)}
-        result.append(obj)
-
-    return result
+    with zipfile.ZipFile(zip_bytes) as z:
+        for filename in z.namelist():
+            if filename.endswith('.csv'):
+                with z.open(filename) as f:
+                    decoded = io.TextIOWrapper(f, encoding='utf-8', errors='replace')
+                    reader = csv.DictReader(decoded)
+                    # each csv parsed into a list of rows
+                    data = [row for row in reader]
+                    all_csv_data.append({'filename': filename, 'data': data})
+        
+    print(all_csv_data)
+    return all_csv_data
 
 
 @app.route("/test")
@@ -60,28 +66,13 @@ def sendrequest():
             "error": "Backend scan failed",
             "details": scan_response.text
         }), scan_response.status_code
-
+    
+    logging.info(str(scan_response.content))
     try:
-        logging.info('attempt unzip')
-        zip_bytes = io.BytesIO(scan_response.content)
-        all_csv_data = []
-
-        with zipfile.ZipFile(zip_bytes) as z:
-            for filename in z.namelist():
-                if filename.endswith('.csv'):
-                    with z.open(filename) as f:
-                        decoded = io.TextIOWrapper(f, encoding='utf-8', errors='replace')
-                        reader = csv.DictReader(decoded)
-                        # each csv parsed into a list of rows
-                        data = [row for row in reader]
-                        all_csv_data.append({'filename': filename, 'data': data})
-        
-        logging.info('unzip finished')
-        return jsonify(all_csv_data)
+        return jsonify(parse_csv(scan_response.content))
 
     except Exception as e:
-        # failed to export file
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": str(e)}, 500)
 
 
 if __name__ == '__main__':

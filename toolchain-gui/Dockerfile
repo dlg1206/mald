@@ -2,7 +2,7 @@ FROM node:18
 # accept request from any address
 ENV HOST=0.0.0.0
 
-WORKDIR /toolchain
+WORKDIR /app
 
 COPY package*.json ./
 RUN npm install

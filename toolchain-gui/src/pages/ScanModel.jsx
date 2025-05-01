@@ -41,18 +41,19 @@ function ScanModel() {
         });
       }
       const backendEndpoint = "/scanner";
-      const res = await axios.post(backendEndpoint, formData, {
+      const {data} = await axios.post(backendEndpoint, formData, {
         headers: {
 	  'Content-Type':'multipart/form-data',
-	},
-	resonseType: 'blob'
+	}
       });
+
       // response
       appendLog("Scan completed successfully.");
-      const csvdata = await res.filename;
-      appendLog(JSON.stringify(csvdata));
-      appendLog("returned stuff");
-
+      //appendLog(JSON.stringify(data[0].data))
+      setCsvData(data[0].data);
+      appendLog(data[0].data.length + " rows parsed from malicious detection result");
+      setScanCompleted(true);
+      
       //} else {
 //	setCsvData(data);
 //	appendLog("${data.length} rows parsed from CSV.");
