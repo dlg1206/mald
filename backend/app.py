@@ -49,6 +49,7 @@ def hello_world():
 def sendrequest():
     input_url = request.form.get("url")
     folder_files = request.files.getlist("folder")
+    serialization_method = request.files.getlist("serialization")
 
     if input_url:
         scan_response = requests.get(

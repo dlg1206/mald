@@ -11,6 +11,7 @@ function ScanModel() {
   const [loading, setLoading] = useState(false);   // sets loading state of button
   const [response, setResponse] = useState(null);
   const [logs, setLogs] = useState([]);            // stores status/output messages
+  const [selectedSerialization, setSelectedSerialization] = useState('');   // dropdown selection
   const [csvData, setCsvData] = useState([]);
   const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
   const [folderFiles, setFolderFiles] = useState([]);       // for model folder uplaod 
@@ -25,40 +26,42 @@ function ScanModel() {
     setResponse(null);
     setLogs([]);                     // clear previous logs
     setCsvData([]);
-    appendLog("Scanning model...");  // adds message to log
     setScanCompleted(false);          // reset table view
-    //appendLog(e);
-    appendLog(url);
+
+    // Show alert if not all required part are filled in
+    if (!url && folderFiles.length === 0) {
+      alert("Form Incomplete: \n\n- Please provide either a URL or upload a folder.\n");
+      return; // Cancel form submit
+    }
+
     try {
       const formData = new FormData();
       //console.log(formData);
       //console.log(e);
       if (url) {
-          formData.append("url", url);
+        appendLog("Reading url : ", url);  // adds message to log
+        formData.append("url", url);
       } else {
+        appendLog("Reading files...");
         folderFiles.forEach((file) => {
           formData.append("folder", file); // multiple entries with same key
         });
       }
+      formData.append("serialization", selectedSerialization);
       const backendEndpoint = "/scanner";
+      appendLog("Scanning model...");  // adds message to log
       const {data} = await axios.post(backendEndpoint, formData, {
         headers: {
-	  'Content-Type':'multipart/form-data',
-	}
+	        'Content-Type':'multipart/form-data',
+	      }
       });
 
       // response
       appendLog("Scan completed successfully.");
-      //appendLog(JSON.stringify(data[0].data))
+
       setCsvData(data[0].data);
       appendLog(data[0].data.length + " rows parsed from malicious detection result");
       setScanCompleted(true);
-      
-      //} else {
-//	setCsvData(data);
-//	appendLog("${data.length} rows parsed from CSV.");
-//	setScanComplete(true);
- //     }
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
       appendLog(err.message || JSON.stringify(err));
@@ -78,9 +81,10 @@ function ScanModel() {
 
               <Form onSubmit={handleSubmit}>
                 <Form.Group 
-                controlId="formUrl"
+                controlId="formUrl-formFile"
                 >
-                  <Form.Label>Insert the link of an open source model you want to scan.</Form.Label>
+                  <Form.Label>STEP 1:</Form.Label>
+                  <p>Insert the link of an open source model you want to scan.</p>
                   <Form.Control
                     type="url"
                     placeholder="https://example.com/model"
@@ -92,18 +96,15 @@ function ScanModel() {
                     disabled={folderFiles.length > 0} // Disable if folder is uploaded
                     className={folderFiles.length > 0 ? 'input-muted' : ''}
                   />
-                </Form.Group>
-                <p></p> 
+                  <p></p>
+                  <p></p>
                 <div className="mx-auto" style={{ width: '50px' }}><p>- OR -</p> </div>
-                <Form.Group 
-                controlId="formFolder" 
-                >
                   <Form.Label>Upload a model folder.</Form.Label>
                   <Form.Control
                     type="file"
-                    multiple
-                    webkitdirectory="true"
-                    directory=""
+                    //multiple      <--uncomment all if you ant multiple files
+                    //webkitdirectory="true"
+                    //directory=""
                     onChange={(e) => {
                       setFolderFiles(Array.from(e.target.files));
                       setUrl('');    
@@ -111,6 +112,26 @@ function ScanModel() {
                     disabled={url.trim().length > 0} // Disable if URL is typed
                     className={url.trim().length > 0 ? 'input-muted' : ''}
                   />
+                </Form.Group>
+                <p></p>
+                <Form.Group controlId="SerializationSelect">
+                  <Form.Label>STEP 2 (optional):</Form.Label>
+                  <p>Select a serialization method</p>
+                  <Form.Select
+                    value={selectedSerialization}
+                    onChange={(e) => setSelectedSerialization(e.target.value)}
+                    className="white-dropdown mt-1"
+                  >
+                    <option value="">-- Please choose an option --</option>
+                    <option value="tensorflow">Tensorflow</option>
+                    <option value="numpy">Numpy</option>
+                    <option value="onnx">Onnx</option>
+                    <option value="torchscript">Torchscript</option>
+                    <option value="joblib">Joblib</option>
+                    <option value="dill">Dill</option>
+                    <option value="pickle">Pickle</option>
+                    <option value="torch">Torch</option>
+                  </Form.Select>
                 </Form.Group>
 
                 <Button variant="primary" type="submit" disabled={loading} className="mt-3">
