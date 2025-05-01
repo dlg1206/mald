@@ -4,6 +4,7 @@ import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput'; 
 //import { parseCsv } from '../utils/parseCsv';     
 import axios from 'axios';
+//import Papa from 'papaparse';
 
 function ScanModel() {
   const [url, setUrl] = useState('');
@@ -18,7 +19,7 @@ function ScanModel() {
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
   };
-
+  
   const handleSubmit = async (e) => {
     e.preventDefault(); // prevents page reload
     setLoading(true);   // show loading state
@@ -49,24 +50,18 @@ function ScanModel() {
       formData.append("serialization", selectedSerialization);
       const backendEndpoint = "/scanner";
       appendLog("Scanning model...");  // adds message to log
-      const res = await axios.post(backendEndpoint, formData, {    // call to backend with the form data
+      const {data} = await axios.post(backendEndpoint, formData, {
         headers: {
-	  'Content-Type':'multipart/form-data',
-	},
-	responseType: 'blob'
+	        'Content-Type':'multipart/form-data',
+	      }
       });
+
       // response
       appendLog("Scan completed successfully.");
-      const text = await res.data.text();
-      const { data, errors } = Papa.parse( text, { header:true, skipEmptyLines:true, });
-      if (errors.length > 0) {
-	appendLog("Error parsing CSV.");
-	consol.error(errors);
-      } else {
-	setCsvData(data);
-	appendLog("${data.length} rows parsed from CSV.");
-	setScanCompleted(true);
-      }
+
+      setCsvData(data[0].data);
+      appendLog(data[0].data.length + " rows parsed from malicious detection result");
+      setScanCompleted(true);
     } catch (err) {
       setResponse({ error: 'Error reaching backend' });   // If request fails, show this
       appendLog(err.message || JSON.stringify(err));
