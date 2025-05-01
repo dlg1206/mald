@@ -28,38 +28,27 @@ function ScanModel() {
     setScanCompleted(false);          // reset table view
 
     // Show alert if not all required part are filled in
-    let errorMessage = '';
-
     if (!url && folderFiles.length === 0) {
-      errorMessage += "- Please provide either a URL or upload a folder.\n";
-    }
-  
-    if (!selectedSerialization) {
-      errorMessage += "- Please select a serialization method.\n";
-    }
-  
-    if (errorMessage) {
-      alert(`Form Incomplete:\n\n${errorMessage}`);
-      setLoading(false);
+      alert("Form Incomplete: \n\n- Please provide either a URL or upload a folder.\n");
       return; // Cancel form submit
     }
 
-    appendLog("Scanning model...");  // adds message to log
-    //appendLog(e);
-    appendLog(url);
     try {
       const formData = new FormData();
       //console.log(formData);
       //console.log(e);
       if (url) {
-          formData.append("url", url);
+        appendLog("Reading url : ", url);  // adds message to log
+        formData.append("url", url);
       } else {
+        appendLog("Reading files...");
         folderFiles.forEach((file) => {
           formData.append("folder", file); // multiple entries with same key
         });
       }
       formData.append("serialization", selectedSerialization);
       const backendEndpoint = "/scanner";
+      appendLog("Scanning model...");  // adds message to log
       const res = await axios.post(backendEndpoint, formData, {    // call to backend with the form data
         headers: {
 	  'Content-Type':'multipart/form-data',
@@ -97,9 +86,10 @@ function ScanModel() {
 
               <Form onSubmit={handleSubmit}>
                 <Form.Group 
-                controlId="formUrl"
+                controlId="formUrl-formFile"
                 >
-                  <Form.Label>Insert the link of an open source model you want to scan.</Form.Label>
+                  <Form.Label>STEP 1:</Form.Label>
+                  <p>Insert the link of an open source model you want to scan.</p>
                   <Form.Control
                     type="url"
                     placeholder="https://example.com/model"
@@ -111,18 +101,15 @@ function ScanModel() {
                     disabled={folderFiles.length > 0} // Disable if folder is uploaded
                     className={folderFiles.length > 0 ? 'input-muted' : ''}
                   />
-                </Form.Group>
-                <p></p> 
+                  <p></p>
+                  <p></p>
                 <div className="mx-auto" style={{ width: '50px' }}><p>- OR -</p> </div>
-                <Form.Group 
-                controlId="formFolder" 
-                >
                   <Form.Label>Upload a model folder.</Form.Label>
                   <Form.Control
                     type="file"
-                    multiple
-                    webkitdirectory="true"
-                    directory=""
+                    //multiple      <--uncomment all if you ant multiple files
+                    //webkitdirectory="true"
+                    //directory=""
                     onChange={(e) => {
                       setFolderFiles(Array.from(e.target.files));
                       setUrl('');    
@@ -131,9 +118,10 @@ function ScanModel() {
                     className={url.trim().length > 0 ? 'input-muted' : ''}
                   />
                 </Form.Group>
-
+                <p></p>
                 <Form.Group controlId="SerializationSelect">
-                  <Form.Label>Select a serialization method</Form.Label>
+                  <Form.Label>STEP 2 (optional):</Form.Label>
+                  <p>Select a serialization method</p>
                   <Form.Select
                     value={selectedSerialization}
                     onChange={(e) => setSelectedSerialization(e.target.value)}
