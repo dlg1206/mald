@@ -46,7 +46,7 @@ class CacheManager:
         if model_uid not in self._index:
             logger.debug_msg(f"Adding new model '{model_uid}' to index")
             self._index[model_uid] = {
-                'cache_dir': tempfile.mkdtemp(prefix=f"{model_uid}-", dir=self._root_cache_dir),
+                'cache_dir': tempfile.TemporaryDirectory(prefix=f"{model_uid}-", dir=self._root_cache_dir),
                 'last_accessed': datetime.now()
             }
         else:
@@ -60,7 +60,22 @@ class CacheManager:
         :return: Path to model working dir
         """
         self._index[model_uid]['last_accessed'] = datetime.now()
-        return self._index[model_uid]['cache_dir']
+        return self._index[model_uid]['cache_dir'].name
+
+    def evict(self, model_uid: str | None) -> None:
+        """
+        Remove the least recently used model and related files from the cache
+
+        :param model_uid: Optional Model UID to delete, default LRU
+        """
+        if model_uid:
+            muid = model_uid
+        else:
+            # get lru muid
+            muid = min(self._index, key=lambda k: self._index[k]['last_accessed'])
+        self._index[muid]['cache_dir'].cleanup()
+        self._index.pop(muid, None)   # remove from index
+        logger.debug_msg(f"Removed model '{muid}' from cache")
 
     def cache_download_model(self, model_url: str) -> str:
         """
@@ -373,6 +388,32 @@ class MaldAPIServer:
             except Exception as e:
                 return jsonify({'error_msg': str(e)}), 500
 
+        @self._app.route(f"{API_VERSION}/cache", methods=['DELETE'])
+        def delete_from_cache():
+            """
+            Delete model and related files from cache
+
+            Request Params
+                muid: UID of cached model to use
+            Return codes
+                204: Success, model was deleted
+                400: Missing muid param
+                404: muid is not found
+            """
+            logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/cache")
+            muid = request.args.get('muid')
+            # ensure muid present
+            if not muid:
+                return jsonify({'error_msg': "Missing 'muid' argument"}), 400
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return jsonify({'error_msg': f"muid '{muid}' not found"}), 404
+            try:
+                self._cache_manager.evict(muid)
+                return '', 204
+            except Exception as e:
+                return jsonify({'error_msg': str(e)}), 500
+
         @self._app.errorhandler(404)
         def not_found_error(e):
             return jsonify({'error_msg': 'Resource not found'}), 404
@@ -398,3 +439,7 @@ def _generate_uid(uri: str | bytes) -> str:
         encoding = uri
     # else just hash uri
     return hashlib.md5(encoding).hexdigest()[:5]
+
+if __name__ == '__main__':
+    with CacheManager() as cm:
+        MaldAPIServer(cm).run()
