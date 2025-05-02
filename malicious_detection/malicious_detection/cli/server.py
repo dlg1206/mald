@@ -35,21 +35,32 @@ class CacheManager:
         Initialize the cache manager
         """
         self._root_cache_dir = None
-        self._model_cache_dir = None
-        self._strace_cache_dir = None
-        self._vuln_cache_dir = None
         self._index = dict()
 
     def _update_last_accessed(self, model_uid: str) -> None:
         """
         Update the last time a model was accessed
-        todo - have LRU cache to prevent exceeding space
 
         :param model_uid: Model UID to update the time of
         """
         if model_uid not in self._index:
             logger.debug_msg(f"Adding new model '{model_uid}' to index")
-        self._index[model_uid] = datetime.now()
+            self._index[model_uid] = {
+                'cache_dir': tempfile.mkdtemp(prefix=f"{model_uid}-", dir=self._root_cache_dir),
+                'last_accessed': datetime.now()
+            }
+        else:
+            self._index[model_uid]['last_accessed'] = datetime.now()
+
+    def _get_model_cache_dir(self, model_uid: str) -> str:
+        """
+        Get the directory this model and all related files are stored in
+
+        :param model_uid: Model UID to update the time of
+        :return: Path to model working dir
+        """
+        self._index[model_uid]['last_accessed'] = datetime.now()
+        return self._index[model_uid]['cache_dir']
 
     def cache_download_model(self, model_url: str) -> str:
         """
@@ -60,9 +71,10 @@ class CacheManager:
         """
         logger.debug_msg(f"Caching model from '{model_url}'")
         model_uid = _generate_uid(model_url)
-        model_cache_path = asyncio.run(download_model(model_url, self._model_cache_dir, model_uid))
-        logger.debug_msg(f"Model cached to '{model_cache_path}'")
         self._update_last_accessed(model_uid)
+        model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
+        logger.debug_msg(f"Model cached to '{model_cache_path}'")
+
         return model_uid
 
     def cache_upload_model(self, model_file_data: bytes) -> str:
@@ -74,12 +86,12 @@ class CacheManager:
         """
         logger.debug_msg(f"Caching model via file upload")
         model_uid = _generate_uid(model_file_data)
-        model_cache_path = f"{self._model_cache_dir}/{model_uid}"
+        self._update_last_accessed(model_uid)
+        model_cache_path = self._get_model_cache_dir(model_uid)
         # save file
         with open(model_cache_path, 'wb') as f:
             f.write(model_file_data)
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
-        self._update_last_accessed(model_uid)
         return model_uid
 
     def cache_scan(self, model_uid: str, serialization_method: str, use_cache: bool = True) -> str:
@@ -121,7 +133,7 @@ class CacheManager:
         :param model_uid: UID of model to get
         :return: Path to model file
         """
-        return f"{self._model_cache_dir}/{model_uid}"
+        return f"{self._get_model_cache_dir(model_uid)}/{model_uid}"
 
     def get_model_result_file_path(self, model_uid: str, serialization_method: str,
                                    result: Literal['scan', 'strace-dump', 'strace-csv']) -> str:
@@ -134,13 +146,14 @@ class CacheManager:
         :return: Path to model file result
         """
         file_id = f"{model_uid}-{serialization_method}"
+        model_cache_dir = self._get_model_cache_dir(model_uid)
         match result:
             case 'strace-dump':
-                return f"{self._strace_cache_dir}/{file_id}.dump"
+                return f"{model_cache_dir}/{file_id}.dump"
             case 'strace-csv':
-                return f"{self._strace_cache_dir}/{file_id}.csv"
+                return f"{model_cache_dir}/{file_id}.csv"
         # default scan
-        return f"{self._vuln_cache_dir}/{file_id}.csv"
+        return f"{model_cache_dir}/{file_id}.csv"
 
     @property
     def index(self):
@@ -151,9 +164,6 @@ class CacheManager:
         Create a new root temporary directory to cache data
         """
         self._root_cache_dir = tempfile.mkdtemp(prefix='mald-')
-        self._model_cache_dir = tempfile.mkdtemp(prefix='model-', dir=self._root_cache_dir)
-        self._strace_cache_dir = tempfile.mkdtemp(prefix='strace-', dir=self._root_cache_dir)
-        self._vuln_cache_dir = tempfile.mkdtemp(prefix='vuln-', dir=self._root_cache_dir)
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
