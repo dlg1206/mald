@@ -26,16 +26,32 @@ Description: Flask API server for hosting the malicious detection as a service
 """
 
 API_VERSION = "/api/v1"
+DEFAULT_FLASK_HOST = "localhost"
 DEFAULT_FLASK_PORT = 5000
+
+DEFAULT_CACHE_SIZE = 5
+
+
+class ExceedsCacheLimitError(MemoryError):
+    """
+    Attempt to save item that exceeds alloted space
+    """
+
+    def __init__(self, exceeds_by: float):
+        super().__init__(f"Data exceeds allocated cache by {exceeds_by:.2f} GB")
+        self.exceeds_by = exceeds_by
 
 
 class CacheManager:
-    def __init__(self):
+    def __init__(self, max_size: float = DEFAULT_CACHE_SIZE):
         """
         Initialize the cache manager
+
+        :param max_size: Max size of cache in GB (Default: 5)
         """
         self._root_cache_dir = None
         self._index = dict()
+        self._max_size = max_size
 
     def _update_last_accessed(self, model_uid: str) -> None:
         """
@@ -62,7 +78,45 @@ class CacheManager:
         self._index[model_uid]['last_accessed'] = datetime.now()
         return self._index[model_uid]['cache_dir'].name
 
-    def evict(self, model_uid: str | None) -> None:
+    def _get_cache_size(self) -> float:
+        """
+        Calculate space in cache in GB
+
+        :returns: Current size of cache in GB
+        """
+        total = 0
+        for dirpath, _, filenames in os.walk(self._root_cache_dir):
+            for f in filenames:
+                fp = os.path.join(dirpath, f)
+                if os.path.isfile(fp):
+                    total += os.path.getsize(fp)
+        return total / (1024 ** 3)  # Convert bytes to GB
+
+    def _cache_has_space(self, block_size: float) -> bool:
+        """
+        Check if space in the cache to save data
+
+        :param block_size: Size of data in GB to save
+        :raises ExceedsCacheLimitError: If attempt to save file greater than the allocated cache space
+        :returns: True if space, false otherwise
+        """
+        # item exceeds empty cache
+        if block_size > self._max_size:
+            raise ExceedsCacheLimitError(block_size - self._max_size)
+        # else calc if can fit
+        return self._get_cache_size() + block_size < self._max_size
+
+    def _ensure_cache_space(self, block_size: float) -> None:
+        """
+        Ensure space in cache to for data
+
+        :param block_size: Size of data in GB to save
+        """
+        # constantly evict until enough space
+        while not self._cache_has_space(block_size):
+            self.evict()
+
+    def evict(self, model_uid: str = None) -> None:
         """
         Remove the least recently used model and related files from the cache
 
@@ -73,9 +127,12 @@ class CacheManager:
         else:
             # get lru muid
             muid = min(self._index, key=lambda k: self._index[k]['last_accessed'])
+        before_size = self._get_cache_size()
         self._index[muid]['cache_dir'].cleanup()
-        self._index.pop(muid, None)   # remove from index
-        logger.debug_msg(f"Removed model '{muid}' from cache")
+        after_size = self._get_cache_size()
+        self._index.pop(muid, None)  # remove from index
+        logger.debug_msg(f"Removed model '{muid}' from cache, freed {before_size - after_size:.2f} GB of space")
+        logger.debug_msg(f"Cache is {(after_size / self._max_size) * 100:.2f}% full")
 
     def cache_download_model(self, model_url: str) -> str:
         """
@@ -85,11 +142,16 @@ class CacheManager:
         :return: UID of model
         """
         logger.debug_msg(f"Caching model from '{model_url}'")
+        # ensure space in cache
+        response = requests.head(model_url, allow_redirects=True)
+        size_bytes = int(response.headers.get('Content-Length', 0))
+        self._ensure_cache_space(size_bytes / (1024 ** 3))  # convert to gb
+        # save model
         model_uid = _generate_uid(model_url)
         self._update_last_accessed(model_uid)
         model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
-
+        logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
 
     def cache_upload_model(self, model_file_data: bytes) -> str:
@@ -100,6 +162,9 @@ class CacheManager:
         :return: UID of model
         """
         logger.debug_msg(f"Caching model via file upload")
+        # ensure space in cache
+        self._ensure_cache_space(len(model_file_data) / (1024 ** 3))  # convert to gb
+        # save model
         model_uid = _generate_uid(model_file_data)
         self._update_last_accessed(model_uid)
         model_cache_path = self._get_model_cache_dir(model_uid)
@@ -107,6 +172,7 @@ class CacheManager:
         with open(model_cache_path, 'wb') as f:
             f.write(model_file_data)
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
+        logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
 
     def cache_scan(self, model_uid: str, serialization_method: str, use_cache: bool = True) -> str:
@@ -191,7 +257,7 @@ class CacheManager:
 
 class MaldAPIServer:
     def __init__(self, cache_manager: CacheManager,
-                 host: str = "localhost", port: int = DEFAULT_FLASK_PORT,
+                 host: str = DEFAULT_FLASK_HOST, port: int = DEFAULT_FLASK_PORT,
                  debug: bool = False):
         """
         Create a new Flask API Server for mald cli
@@ -439,6 +505,7 @@ def _generate_uid(uri: str | bytes) -> str:
         encoding = uri
     # else just hash uri
     return hashlib.md5(encoding).hexdigest()[:5]
+
 
 if __name__ == '__main__':
     with CacheManager() as cm:
