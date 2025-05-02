@@ -14,7 +14,7 @@ function ScanModel() {
   const [selectedSerialization, setSelectedSerialization] = useState('');   // dropdown selection
   const [csvData, setCsvData] = useState([]);
   const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
-  const [folderFiles, setFolderFiles] = useState([]);       // for model folder uplaod 
+  const [file, setFile] = useState([]);       // for model file uplaod 
 
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
@@ -29,8 +29,8 @@ function ScanModel() {
     setScanCompleted(false);          // reset table view
 
     // Show alert if not all required part are filled in
-    if (!url && folderFiles.length === 0) {
-      alert("Form Incomplete: \n\n- Please provide either a URL or upload a folder.\n");
+    if (!url && file.length === 0) {
+      alert("Form Incomplete: \n\n- Please provide either a URL or upload a file.\n");
       return; // Cancel form submit
     }
 
@@ -43,9 +43,7 @@ function ScanModel() {
         formData.append("url", url);
       } else {
         appendLog("Reading files...");
-        folderFiles.forEach((file) => {
-          formData.append("folder", file); // multiple entries with same key
-        });
+        formData.append("file", file);
       }
       formData.append("serialization", selectedSerialization);
       const backendEndpoint = "/scanner";
@@ -107,23 +105,23 @@ function ScanModel() {
                     value={url}
                     onChange={(e) => {
                       setUrl(e.target.value);
-                      setFolderFiles([]);  // disable the folder it input given for url 
+                      setFile([]);  // disable file 
                     }}
-                    disabled={folderFiles.length > 0} // Disable if folder is uploaded
-                    className={folderFiles.length > 0 ? 'input-muted' : ''}
+                    disabled={file.length > 0} // Disable if file is uploaded
+                    className={file.length > 0 ? 'input-muted' : ''}
                   />
                   <p></p>
                   <p></p>
                 <div className="mx-auto" style={{ width: '50px' }}><p>- OR -</p> </div>
-                  <Form.Label>Upload a model folder.</Form.Label>
+                  <Form.Label>Upload a model file.</Form.Label>
                   <Form.Control
                     type="file"
                     //multiple      <--uncomment all if you ant multiple files
                     //webkitdirectory="true"
                     //directory=""
                     onChange={(e) => {
-                      setFolderFiles(Array.from(e.target.files));
-                      setUrl('');    
+                      setFile(e.target.files[0]);
+                      setUrl('');
                     }}
                     disabled={url.trim().length > 0} // Disable if URL is typed
                     className={url.trim().length > 0 ? 'input-muted' : ''}
