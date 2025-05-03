@@ -15,7 +15,7 @@ Description: Sqlite database interface for handling CRUD methods data
 
 
 class Table(Enum):
-    pass
+    REPO = "repo"
 
 
 class SQLiteDatabase:
