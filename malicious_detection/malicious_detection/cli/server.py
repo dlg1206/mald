@@ -433,11 +433,9 @@ class MaldAPIServer:
             # ensure model is available to use
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/scan")
             # get model muid if provided
-            print(request.args.get('muid'))
             if request.args.get('muid'):
                 muid = request.args.get('muid')
             else:
-                print("downloading")
                 match request.headers.get('Content-Type'):
                     case 'application/json':
                         data = request.get_json(silent=True)

@@ -160,7 +160,7 @@ class SQLiteDatabase:
         with self.connection() as conn:
             with self.cursor(conn) as cur:
                 # build SQL
-                columns_names = f"({', '.join(columns)})" if columns else '*'  # ( c1, ..., cN )
+                columns_names = f"{', '.join(columns)}" if columns else '*'  # ( c1, ..., cN )
                 sql = f"SELECT {columns_names} FROM {table.value}"
                 # add where clauses if given
                 if where_equals:
