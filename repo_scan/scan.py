@@ -62,15 +62,34 @@ async def main():
         while tasks:
             task = tasks.pop()
             async with semaphore:
-                "https://huggingface.co/ml6team/keyphrase-extraction-kbir-inspec/resolve/75baef776a9c6080987f53c3381cfbbdd9e83576/pytorch_model.bin"
                 download_url = f"{HF_ENDPOINT}/{task[1]}/resolve/{task[2]}/{task[3]}"
                 inserts = [('download_url', download_url),
                            ('repo', task[1]),
                            ('git_hash', task[2]),
                            ('file', task[3]),
                            ('serialization_method', task[0])]
-                async with session.get(f"{mald_endpoint}/scan", params={"sm": task[0]},
-                                       json={"url": download_url}) as response:
+                # download model
+                async with session.post(f"{mald_endpoint}/download", json={"url": download_url}) as response:
+                    try:
+                        response.raise_for_status()
+                        data = await response.json()
+                        muid = data.get('model_uid', None)
+                        # error if muid is not
+                        if not muid:
+                            logger.error_msg(f"{download_url} | Failed to get muid")
+                            inserts += [('error_code', response.status),
+                                        ('error_msg', json.dumps(data))]
+                            db.insert(Table.REPO, inserts)
+                            continue
+                    except ClientError as e:
+                        # else err and continue
+                        logger.error_exp(e)
+                        inserts += [('error_code', response.status), ('error_msg', json.dumps(await response.json()))]
+                        db.insert(Table.REPO, inserts)
+                        continue
+
+                # scan model
+                async with session.get(f"{mald_endpoint}/scan", params={"sm": task[0], "muid": muid}) as response:
                     try:
                         response.raise_for_status()
                         zip_file_bytes = await response.read()

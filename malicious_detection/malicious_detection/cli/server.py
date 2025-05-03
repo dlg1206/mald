@@ -432,48 +432,54 @@ class MaldAPIServer:
             """
             # ensure model is available to use
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/scan")
+            # get model muid if provided
+            print(request.args.get('muid'))
+            if request.args.get('muid'):
+                muid = request.args.get('muid')
+            else:
+                print("downloading")
+                match request.headers.get('Content-Type'):
+                    case 'application/json':
+                        data = request.get_json(silent=True)
+                        if not data or 'url' not in data:
+                            return jsonify({'error_msg': "'url' not found in request body"}), 400
+                        muid = _generate_uid(data['url'])
 
-            match request.headers.get('Content-Type'):
-                case 'application/json':
-                    data = request.get_json(silent=True)
-                    if not data or 'url' not in data:
-                        return jsonify({'error_msg': "'url' not found in request body"}), 400
-                    muid = _generate_uid(data['url'])
+                        # Cache miss: download model
+                        if muid not in self._cache_manager.index:
+                            r = requests.post(
+                                f"http://{self._host}:{self._port}/{API_VERSION}/download",
+                                json=data
+                            )
+                            if r.status_code == 201:
+                                muid = r.json().get('model_uid')
+                            else:
+                                return jsonify({'error_msg': 'Failed to fetch model'}), 500
 
-                    # Cache miss: download model
-                    if muid not in self._cache_manager.index:
-                        r = requests.post(
-                            f"http://{self._host}:{self._port}/{API_VERSION}/download",
-                            json=data
-                        )
-                        if r.status_code == 201:
-                            muid = r.json().get('model_uid')
-                        else:
-                            return jsonify({'error_msg': 'Failed to fetch model'}), 500
+                    case 'application/octet-stream':
+                        raw_data = request.data
+                        if not raw_data:
+                            return jsonify({'error_msg': 'Empty binary body'}), 400
 
-                case 'application/octet-stream':
-                    raw_data = request.data
-                    if not raw_data:
-                        return jsonify({'error_msg': 'Empty binary body'}), 400
+                        muid = _generate_uid(raw_data)
 
-                    muid = _generate_uid(raw_data)
+                        # Cache miss: upload model
+                        if muid not in self._cache_manager.index:
+                            r = requests.post(
+                                f"http://{self._host}:{self._port}/{API_VERSION}/upload",
+                                headers={'Content-Type': 'application/octet-stream'},
+                                data=raw_data
+                            )
+                            if r.status_code == 201:
+                                muid = r.json().get('model_uid')
+                            else:
+                                return jsonify({'error_msg': 'Failed to upload model'}), 500
 
-                    # Cache miss: upload model
-                    if muid not in self._cache_manager.index:
-                        r = requests.post(
-                            f"http://{self._host}:{self._port}/{API_VERSION}/upload",
-                            headers={'Content-Type': 'application/octet-stream'},
-                            data=raw_data
-                        )
-                        if r.status_code == 201:
-                            muid = r.json().get('model_uid')
-                        else:
-                            return jsonify({'error_msg': 'Failed to upload model'}), 500
+                    case _:
+                        return jsonify({
+                            'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
+                        }), 400
 
-                case _:
-                    return jsonify({
-                        'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
-                    }), 400
             # brute force serialization method if one is not provided
             if request.args.get('sm'):
                 methods = [request.args.get('sm')]
@@ -489,7 +495,17 @@ class MaldAPIServer:
             try:
                 # perform actual scans
                 result_files = [self._cache_manager.cache_scan(muid, m) for m in methods]
-                # compress results
+
+                # return csv if sm provided
+                if request.args.get('sm'):
+                    return send_file(
+                        result_files[0],
+                        mimetype="text/csv",
+                        as_attachment=True,
+                        download_name=os.path.basename(result_files[0])
+                    ), 200
+
+                # else compress results as zip
                 memory_file = BytesIO()
                 with ZipFile(memory_file, 'w') as zf:
                     for file_path in result_files:
