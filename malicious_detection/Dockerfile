@@ -9,7 +9,7 @@ RUN git clone $STRACEPY_GITHUB \
 
 FROM python:3.11-slim AS mald
 LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
-LABEL version=1.3.0
+LABEL version=1.3.1
 LABEL name="mald"
 ENV HOME="/home/mald"
 ENV PATH="$HOME/.local/bin:$PATH"
