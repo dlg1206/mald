@@ -153,6 +153,7 @@ class CacheManager:
             model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
         except Exception as e:
             # evict on failure
+            logger.warn("Failed to download model")
             self.evict(model_uid)
             raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
@@ -172,13 +173,14 @@ class CacheManager:
         # save model
         model_uid = _generate_uid(model_file_data)
         self._update_last_accessed(model_uid)
-        model_cache_path = self._get_model_cache_dir(model_uid)
+        model_cache_path = self.get_model_file_path(model_uid)
         try:
             # save file
             with open(model_cache_path, 'wb') as f:
                 f.write(model_file_data)
         except Exception as e:
             # evict on failure
+            logger.warn("Failed to download model")
             self.evict(model_uid)
             raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
