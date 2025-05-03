@@ -42,6 +42,15 @@ class ExceedsCacheLimitError(MemoryError):
         self.exceeds_by = exceeds_by
 
 
+class ReservedCacheFullError(MemoryError):
+    """
+    All space is reserved but not available to delete, cannot download anymore to cache
+    """
+
+    def __init__(self):
+        super().__init__("Reserved cache is full, try again later")
+
+
 class CacheManager:
     def __init__(self, max_size: float = DEFAULT_CACHE_SIZE):
         """
@@ -51,22 +60,38 @@ class CacheManager:
         """
         self._root_cache_dir = None
         self._index = dict()
+        self._cache_buffer_size = 0
+        self._current_size = 0
         self._max_size = max_size
 
-    def _update_last_accessed(self, model_uid: str) -> None:
+    def _init_model_cache(self, model_uid: str, size: float) -> None:
         """
-        Update the last time a model was accessed
+        Reserve space for a new model
 
-        :param model_uid: Model UID to update the time of
+        :param model_uid: Model UID to save space for
+        :param size: Size in GB to reserve space for
         """
-        if model_uid not in self._index:
-            logger.debug_msg(f"Adding new model '{model_uid}' to index")
-            self._index[model_uid] = {
-                'cache_dir': tempfile.TemporaryDirectory(prefix=f"{model_uid}-", dir=self._root_cache_dir),
-                'last_accessed': datetime.now()
-            }
-        else:
-            self._index[model_uid]['last_accessed'] = datetime.now()
+        logger.debug_msg(f"Adding new model '{model_uid}' to index")
+        self._cache_buffer_size += size
+        self._index[model_uid] = {
+            'cache_dir': tempfile.TemporaryDirectory(prefix=f"{model_uid}-", dir=self._root_cache_dir),
+            'last_accessed': datetime.now(),
+            'on_device': False  # model is not on device yet
+        }
+        logger.debug_msg(f"Reserved {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
+
+    def _free_reserved_model_cache(self, model_uid: str, size: float, is_success: bool = True) -> None:
+        """
+        Free space reserved in the buffer
+
+        :param model_uid: Model UID to save space for
+        :param size: Size in GB to reserve space for
+        :param is_success: Successfully installed on device (default: True)
+        """
+        self._index[model_uid]['on_device'] = is_success  # indicate successful
+        self._cache_buffer_size -= size
+        logger.debug_msg(
+            f"Freed {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
 
     def _get_model_cache_dir(self, model_uid: str) -> str:
         """
@@ -103,8 +128,8 @@ class CacheManager:
         # item exceeds empty cache
         if block_size > self._max_size:
             raise ExceedsCacheLimitError(block_size - self._max_size)
-        # else calc if can fit
-        return self._get_cache_size() + block_size < self._max_size
+        # ensure space in device and in buffer
+        return self._get_cache_size() + self._cache_buffer_size + block_size < self._max_size
 
     def _ensure_cache_space(self, block_size: float) -> None:
         """
@@ -125,14 +150,17 @@ class CacheManager:
         if model_uid:
             muid = model_uid
         else:
-            # get lru muid
+            # there are no models on device that can be evicted
+            if not any(entry.get('on_device') for entry in self._index.values()):
+                raise ReservedCacheFullError()
+            # else get lru muid
             muid = min(self._index, key=lambda k: self._index[k]['last_accessed'])
         before_size = self._get_cache_size()
         self._index[muid]['cache_dir'].cleanup()
-        after_size = self._get_cache_size()
+        self._current_size = self._get_cache_size()  # update the new size
         self._index.pop(muid, None)  # remove from index
-        logger.debug_msg(f"Removed model '{muid}' from cache, freed {before_size - after_size:.2f} GB of space")
-        logger.debug_msg(f"Cache is {(after_size / self._max_size) * 100:.2f}% full")
+        logger.debug_msg(f"Removed model '{muid}' from cache, freed {before_size - self._current_size:.2f} GB of space")
+        logger.debug_msg(f"Cache is {(self._current_size / self._max_size) * 100:.2f}% full")
 
     def cache_download_model(self, model_url: str) -> str:
         """
@@ -144,16 +172,19 @@ class CacheManager:
         logger.debug_msg(f"Caching model from '{model_url}'")
         # ensure space in cache
         response = requests.head(model_url, allow_redirects=True)
-        size_bytes = int(response.headers.get('Content-Length', 0))
-        self._ensure_cache_space(size_bytes / (1024 ** 3))  # convert to gb
+        size_bytes_gb = int(response.headers.get('Content-Length', 0)) / (1024 ** 3)
+        self._ensure_cache_space(size_bytes_gb)  # convert to gb
+        self._current_size += size_bytes_gb  # reserve space
         # save model
         model_uid = _generate_uid(model_url)
-        self._update_last_accessed(model_uid)
+        self._init_model_cache(model_uid, size_bytes_gb)
         try:
             model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
+            self._free_reserved_model_cache(model_uid, size_bytes_gb)
         except Exception as e:
             # evict on failure
             logger.warn("Failed to download model")
+            self._free_reserved_model_cache(model_uid, size_bytes_gb, False)
             self.evict(model_uid)
             raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
@@ -169,18 +200,22 @@ class CacheManager:
         """
         logger.debug_msg(f"Caching model via file upload")
         # ensure space in cache
-        self._ensure_cache_space(len(model_file_data) / (1024 ** 3))  # convert to gb
+        size_bytes_gb = len(model_file_data) / (1024 ** 3)  # convert to gb
+        self._ensure_cache_space(size_bytes_gb)
+        self._current_size += size_bytes_gb  # reserve space
         # save model
         model_uid = _generate_uid(model_file_data)
-        self._update_last_accessed(model_uid)
+        self._init_model_cache(model_uid, size_bytes_gb)
         model_cache_path = self.get_model_file_path(model_uid)
         try:
             # save file
             with open(model_cache_path, 'wb') as f:
                 f.write(model_file_data)
+            self._free_reserved_model_cache(model_uid, size_bytes_gb)
         except Exception as e:
             # evict on failure
             logger.warn("Failed to download model")
+            self._free_reserved_model_cache(model_uid, size_bytes_gb, False)
             self.evict(model_uid)
             raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
@@ -196,8 +231,6 @@ class CacheManager:
         :param use_cache: Use cached values if available (Default: True)
         :returns: Path to scan results csv
         """
-        self._update_last_accessed(model_uid)
-
         # If using cache and file is saved, return path
         scan_result_path = self.get_model_result_file_path(model_uid, serialization_method, 'scan')
         if use_cache and os.path.exists(scan_result_path):
@@ -316,6 +349,9 @@ class MaldAPIServer:
             # attempt to download model
             try:
                 model_uid = self._cache_manager.cache_download_model(data['url'])
+            except ReservedCacheFullError as e:
+                logger.warn(e)
+                return jsonify({'error_msg': str(e)}), 503
             except Exception as e:
                 logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
@@ -340,6 +376,9 @@ class MaldAPIServer:
             # attempt to cache model
             try:
                 model_uid = self._cache_manager.cache_upload_model(request.data)
+            except ReservedCacheFullError as e:
+                logger.warn(e)
+                return jsonify({'error_msg': str(e)}), 503
             except Exception as e:
                 logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
