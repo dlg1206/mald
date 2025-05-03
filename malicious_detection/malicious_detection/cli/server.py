@@ -335,10 +335,9 @@ class MaldAPIServer:
                 500: Failed to download model
             """
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/upload")
-            model_file_date = request.data
             # attempt to cache model
             try:
-                model_uid = self._cache_manager.cache_upload_model(model_file_date)
+                model_uid = self._cache_manager.cache_upload_model(request.data)
             except Exception as e:
                 logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
