@@ -149,7 +149,12 @@ class CacheManager:
         # save model
         model_uid = _generate_uid(model_url)
         self._update_last_accessed(model_uid)
-        model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
+        try:
+            model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
+        except Exception as e:
+            # evict on failure
+            self.evict(model_uid)
+            raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
         logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
@@ -168,9 +173,14 @@ class CacheManager:
         model_uid = _generate_uid(model_file_data)
         self._update_last_accessed(model_uid)
         model_cache_path = self._get_model_cache_dir(model_uid)
-        # save file
-        with open(model_cache_path, 'wb') as f:
-            f.write(model_file_data)
+        try:
+            # save file
+            with open(model_cache_path, 'wb') as f:
+                f.write(model_file_data)
+        except Exception as e:
+            # evict on failure
+            self.evict(model_uid)
+            raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
         logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
@@ -305,6 +315,7 @@ class MaldAPIServer:
             try:
                 model_uid = self._cache_manager.cache_download_model(data['url'])
             except Exception as e:
+                logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
@@ -329,6 +340,7 @@ class MaldAPIServer:
             try:
                 model_uid = self._cache_manager.cache_upload_model(model_file_date)
             except Exception as e:
+                logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
