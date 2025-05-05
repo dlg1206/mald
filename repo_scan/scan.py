@@ -60,6 +60,7 @@ class ModelTask:
         return [('download_url', self.build_file_path()),
                 ('repo', self.repo),
                 ('git_commit', self.commit),
+                ('directory', self.directory),
                 ('file', self.file),
                 ('serialization_method', self.serialization_method)]
 
@@ -89,7 +90,7 @@ def _parse_repos_csv(hf_models_csv: str = HF_MODELS_CSV) -> List[ModelTask]:
             repo = '/'.join(parts[:2])
             file = parts[-1]
             if len(parts) > 3:
-                directory = '/'.join(parts[:-1])
+                directory = '/'.join(parts[2:-1])
             else:
                 directory = None
             sm = SERIALIZATION_METHOD_MAP.get(r[3])
@@ -198,7 +199,7 @@ def download_csvs(out_dir: str = OUT_DIR) -> None:
             continue
         decompressed_csv = dctx.decompress(row[3])
         safe_repo = row[1].replace('/', '-')
-        csv_name = f"{row[0]}_{safe_repo}_{row[2]}.csv"
+        csv_name = f"{row[0]}__{safe_repo}__{row[2]}.csv"
         with open(f"{out_dir}{os.sep}{csv_name}", "wb") as f:
             f.write(decompressed_csv)
             logger.info(f"Saved '{csv_name}'")
@@ -206,5 +207,5 @@ def download_csvs(out_dir: str = OUT_DIR) -> None:
 
 if __name__ == '__main__':
     logger.set_log_level("DEBUG")
-    # asyncio.run(main())
-    download_csvs()
+    asyncio.run(main())
+    # download_csvs()
