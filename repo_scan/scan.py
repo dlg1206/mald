@@ -113,6 +113,10 @@ async def _process_model(session: ClientSession, semaphore: Semaphore, task: Mod
                 if not muid:
                     raise ModelDownloadError(response.status, data, task)
             except ClientResponseError:
+                # Hold onto the semaphore if cache is full
+                if response.status == 503:
+                    logger.warn(f"Server full, adding later | {download_url}")
+                    await asyncio.sleep(30)
                 raise ModelDownloadError(response.status, await response.json(), task)
     # scan model
     async with session.get(f"{MALD_ENDPOINT}/scan", params={"sm": task.serialization_method, "muid": muid}) as response:
@@ -156,7 +160,6 @@ async def _process_model_tasks(db: SQLiteDatabase, semaphore: Semaphore, model_t
             except ModelDownloadError as e:
                 # if server busy, re add to queue to try again later
                 if e.status == 503:
-                    logger.warn(f"{e.task.build_file_path()} | Server full, adding later")
                     retry_tasks.append(e.task)
                     continue
                 # else save error
