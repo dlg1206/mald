@@ -3,8 +3,7 @@ import csv
 import io
 import json
 import os
-from asyncio import Semaphore, create_task
-from collections import deque
+from asyncio import Semaphore
 from dataclasses import dataclass
 from typing import List, Tuple
 
@@ -177,7 +176,7 @@ async def main():
     # init db
     db = SQLiteDatabase("repo.db", "ddl")
     semaphore = Semaphore(int(os.getenv('MAX_CONCURRENT_REQUESTS', MAX_CONCURRENT_REQUESTS)))
-    model_tasks = _parse_repos_csv('test_repos.csv')
+    model_tasks = _parse_repos_csv()
     while model_tasks:
         logger.info(f"Processing {len(model_tasks)} tasks")
         model_tasks = await _process_model_tasks(db, semaphore, model_tasks)
@@ -186,20 +185,23 @@ async def main():
             await asyncio.sleep(5)  # basic fixed delay; can be exponential
 
 
-def download_zips(out_dir: str = OUT_DIR) -> None:
+def download_csvs(out_dir: str = OUT_DIR) -> None:
     db = SQLiteDatabase("repo.db", "ddl")
-    zips = db.select(Table.REPO, ['repo_id', 'download_url', 'result'])
+    zips = db.select(Table.REPO, ['repo_id', 'repo', 'file', 'result'])
     dctx = zstd.ZstdDecompressor()
-    for z in logger.get_data_queue(zips, "Saving zip", "zip"):
+    for row in logger.get_data_queue(zips, "Saving csv", "zip"):
         # skip null result
-        if not z[2]:
+        if not row[3]:
             continue
-        decompressed_data = dctx.decompress(z[2])
-        with open(f"{out_dir}{os.sep}{z[0]}.zip", "wb") as f:
-            f.write(decompressed_data)
+        decompressed_csv = dctx.decompress(row[3])
+        safe_repo = row[1].replace('/', '-')
+        csv_name = f"{row[0]}_{safe_repo}_{row[2]}.csv"
+        with open(f"{out_dir}{os.sep}{csv_name}", "wb") as f:
+            f.write(decompressed_csv)
+            logger.info(f"Saved '{csv_name}'")
 
 
 if __name__ == '__main__':
     logger.set_log_level("DEBUG")
-    asyncio.run(main())
-    # download_zips()
+    # asyncio.run(main())
+    download_csvs()
