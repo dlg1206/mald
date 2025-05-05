@@ -103,13 +103,14 @@ def strace(model_file_path: str, serialization_method: str, output_path: str, mo
     logger.info(f"strace {mode} saved to '{output_path}'")
 
 
-def server(host: str, port: int, debug: bool) -> None:
+def server(host: str, port: int, cache_size: float, debug: bool) -> None:
     """
     Launch mald API server
 
     :param host: Host of API server
     :param port: Port of API server
+    :param cache_size: size of cache allowed in gb
     :param debug: Enable debug logging
     """
-    with CacheManager() as cm:
+    with CacheManager(cache_size) as cm:
         MaldAPIServer(cm, host=host, port=port, debug=debug).run()

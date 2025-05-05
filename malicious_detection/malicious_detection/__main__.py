@@ -23,7 +23,7 @@ def _execute(args: Namespace) -> None:
     """
     # Launch server
     if args.command == "server":
-        server(args.host, args.port, args.debug)
+        server(args.host, args.port, args.cache_size, args.debug)
         return
     # else use CLI
     with TemporaryDirectory() as tmp_root_dir:
