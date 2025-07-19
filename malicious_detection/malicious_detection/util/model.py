@@ -183,7 +183,7 @@ async def download_model(model_url: str, download_directory: str, file_name: str
                 total=int(response.headers.get('Content-Length', 0)),
                 unit_scale=True,
                 unit_divisor=CHUNK_SIZE,
-                desc="Downloading model",
+                desc=f"Downloading {model_url}",
                 dynamic_ncols=True
             )
             # write to file

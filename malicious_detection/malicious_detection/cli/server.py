@@ -75,10 +75,12 @@ class CacheManager:
         self._cache_buffer_size += size
         self._index[model_uid] = {
             'cache_dir': tempfile.TemporaryDirectory(prefix=f"{model_uid}-", dir=self._root_cache_dir),
-            'last_accessed': datetime.now(),
+            'last_accessed': None,  # model has never been accessed
+            'in_use': False,  # model is not in use yet
             'on_device': False  # model is not on device yet
         }
-        logger.debug_msg(f"Reserved {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
+        logger.debug_msg(
+            f"{model_uid} | Reserved {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
 
     def _free_reserved_model_cache(self, model_uid: str, size: float, is_success: bool = True) -> None:
         """
@@ -153,8 +155,17 @@ class CacheManager:
             # there are no models on device that can be evicted
             if not any(entry.get('on_device') for entry in self._index.values()):
                 raise ReservedCacheFullError()
+            # else get models on device, not in use, and have been used at least once
+            evict_candidates = [m for m in self._index.keys() if
+                                self._index[m]['on_device'] and
+                                not self._index[m]['in_use'] and
+                                self._index[m]['last_accessed']]
+            # all models busy
+            if not evict_candidates:
+                raise ReservedCacheFullError()
             # else get lru muid
-            muid = min(self._index, key=lambda k: self._index[k]['last_accessed'])
+            muid = min(evict_candidates, key=lambda k: self._index[k]['last_accessed'])
+        # evict model
         before_size = self._get_cache_size()
         self._index[muid]['cache_dir'].cleanup()
         self._current_size = self._get_cache_size()  # update the new size
@@ -172,7 +183,11 @@ class CacheManager:
         logger.debug_msg(f"Caching model from '{model_url}'")
         # ensure space in cache
         response = requests.head(model_url, allow_redirects=True)
-        size_bytes_gb = int(response.headers.get('Content-Length', 0)) / (1024 ** 3)
+        content_length = int(response.headers.get('content-length', 0))
+        if not content_length:
+            logger.warn(f"No content length | {model_url}")
+        # convert to gb
+        size_bytes_gb = content_length / (1024 ** 3)
         self._ensure_cache_space(size_bytes_gb)  # convert to gb
         self._current_size += size_bytes_gb  # reserve space
         # save model
@@ -231,26 +246,31 @@ class CacheManager:
         :param use_cache: Use cached values if available (Default: True)
         :returns: Path to scan results csv
         """
-        # If using cache and file is saved, return path
-        scan_result_path = self.get_model_result_file_path(model_uid, serialization_method, 'scan')
-        if use_cache and os.path.exists(scan_result_path):
-            logger.debug_msg(f"Using cached scan result '{scan_result_path}'")
+        # mock 'with' block
+        try:
+            self._index[model_uid]['in_use'] = True
+            # If using cache and file is saved, return path
+            scan_result_path = self.get_model_result_file_path(model_uid, serialization_method, 'scan')
+            if use_cache and os.path.exists(scan_result_path):
+                logger.debug_msg(f"Using cached scan result '{scan_result_path}'")
+                return scan_result_path
+
+            # If not using cache or no cache available, generate strace dump
+            strace_dump_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-dump')
+            if not (use_cache and os.path.exists(strace_dump_path)):
+                method = SerializationMethod.create(serialization_method)
+                string_loader = method.value[2].format(model_file_path=self.get_model_file_path(model_uid))
+                StraceCommand(strace_dump_path).execute(self.get_model_file_path(model_uid), string_loader)
+            else:
+                logger.debug_msg(f"Using cached strace dump '{strace_dump_path}'")
+
+            # parse strace dump for suspicious commands
+            strace_dump_csv_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-csv')
+            unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path, strace_dump_csv_path)
+            unsafe_commands_df.to_csv(scan_result_path, index=False)
             return scan_result_path
-
-        # If not using cache or no cache available, generate strace dump
-        strace_dump_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-dump')
-        if not (use_cache and os.path.exists(strace_dump_path)):
-            method = SerializationMethod.create(serialization_method)
-            string_loader = method.value[2].format(model_file_path=self.get_model_file_path(model_uid))
-            StraceCommand(strace_dump_path).execute(self.get_model_file_path(model_uid), string_loader)
-        else:
-            logger.debug_msg(f"Using cached strace dump '{strace_dump_path}'")
-
-        # parse strace dump for suspicious commands
-        strace_dump_csv_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-csv')
-        unsafe_commands_df = parse_for_unsafe_commands(strace_dump_path, strace_dump_csv_path)
-        unsafe_commands_df.to_csv(scan_result_path, index=False)
-        return scan_result_path
+        finally:
+            self._index[model_uid]['in_use'] = False
 
     def get_model_file_path(self, model_uid: str) -> str:
         """
@@ -350,8 +370,11 @@ class MaldAPIServer:
             try:
                 model_uid = self._cache_manager.cache_download_model(data['url'])
             except ReservedCacheFullError as e:
-                logger.warn(e)
+                logger.warn(f"{data['url']} | {str(e)}", e)
                 return jsonify({'error_msg': str(e)}), 503
+            except ExceedsCacheLimitError as e:
+                logger.warn(f"{data['url']} | {str(e)}", e)
+                return jsonify({'error_msg': str(e)}), 507
             except Exception as e:
                 logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
@@ -379,6 +402,9 @@ class MaldAPIServer:
             except ReservedCacheFullError as e:
                 logger.warn(e)
                 return jsonify({'error_msg': str(e)}), 503
+            except ExceedsCacheLimitError as e:
+                logger.warn(e)
+                return jsonify({'error_msg': str(e)}), 507
             except Exception as e:
                 logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
@@ -432,48 +458,52 @@ class MaldAPIServer:
             """
             # ensure model is available to use
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/scan")
+            # get model muid if provided
+            if request.args.get('muid'):
+                muid = request.args.get('muid')
+            else:
+                match request.headers.get('Content-Type'):
+                    case 'application/json':
+                        data = request.get_json(silent=True)
+                        if not data or 'url' not in data:
+                            return jsonify({'error_msg': "'url' not found in request body"}), 400
+                        muid = _generate_uid(data['url'])
 
-            match request.headers.get('Content-Type'):
-                case 'application/json':
-                    data = request.get_json(silent=True)
-                    if not data or 'url' not in data:
-                        return jsonify({'error_msg': "'url' not found in request body"}), 400
-                    muid = _generate_uid(data['url'])
+                        # Cache miss: download model
+                        if muid not in self._cache_manager.index:
+                            r = requests.post(
+                                f"http://{self._host}:{self._port}/{API_VERSION}/download",
+                                json=data
+                            )
+                            if r.status_code == 201:
+                                muid = r.json().get('model_uid')
+                            else:
+                                return jsonify({'error_msg': 'Failed to fetch model'}), 500
 
-                    # Cache miss: download model
-                    if muid not in self._cache_manager.index:
-                        r = requests.post(
-                            f"http://{self._host}:{self._port}/{API_VERSION}/download",
-                            json=data
-                        )
-                        if r.status_code == 201:
-                            muid = r.json().get('model_uid')
-                        else:
-                            return jsonify({'error_msg': 'Failed to fetch model'}), 500
+                    case 'application/octet-stream':
+                        raw_data = request.data
+                        if not raw_data:
+                            return jsonify({'error_msg': 'Empty binary body'}), 400
 
-                case 'application/octet-stream':
-                    raw_data = request.data
-                    if not raw_data:
-                        return jsonify({'error_msg': 'Empty binary body'}), 400
+                        muid = _generate_uid(raw_data)
 
-                    muid = _generate_uid(raw_data)
+                        # Cache miss: upload model
+                        if muid not in self._cache_manager.index:
+                            r = requests.post(
+                                f"http://{self._host}:{self._port}/{API_VERSION}/upload",
+                                headers={'Content-Type': 'application/octet-stream'},
+                                data=raw_data
+                            )
+                            if r.status_code == 201:
+                                muid = r.json().get('model_uid')
+                            else:
+                                return jsonify({'error_msg': 'Failed to upload model'}), 500
 
-                    # Cache miss: upload model
-                    if muid not in self._cache_manager.index:
-                        r = requests.post(
-                            f"http://{self._host}:{self._port}/{API_VERSION}/upload",
-                            headers={'Content-Type': 'application/octet-stream'},
-                            data=raw_data
-                        )
-                        if r.status_code == 201:
-                            muid = r.json().get('model_uid')
-                        else:
-                            return jsonify({'error_msg': 'Failed to upload model'}), 500
+                    case _:
+                        return jsonify({
+                            'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
+                        }), 400
 
-                case _:
-                    return jsonify({
-                        'error_msg': "Invalid content type, must be 'application/json' or 'application/octet-stream'"
-                    }), 400
             # brute force serialization method if one is not provided
             if request.args.get('sm'):
                 methods = [request.args.get('sm')]
@@ -489,7 +519,17 @@ class MaldAPIServer:
             try:
                 # perform actual scans
                 result_files = [self._cache_manager.cache_scan(muid, m) for m in methods]
-                # compress results
+
+                # return csv if sm provided
+                if request.args.get('sm'):
+                    return send_file(
+                        result_files[0],
+                        mimetype="text/csv",
+                        as_attachment=True,
+                        download_name=os.path.basename(result_files[0])
+                    ), 200
+
+                # else compress results as zip
                 memory_file = BytesIO()
                 with ZipFile(memory_file, 'w') as zf:
                     for file_path in result_files:
@@ -557,8 +597,3 @@ def _generate_uid(uri: str | bytes) -> str:
         encoding = uri
     # else just hash uri
     return hashlib.md5(encoding).hexdigest()[:5]
-
-
-if __name__ == '__main__':
-    with CacheManager() as cm:
-        MaldAPIServer(cm).run()
