@@ -26,30 +26,141 @@ Description: Flask API server for hosting the malicious detection as a service
 """
 
 API_VERSION = "/api/v1"
+DEFAULT_FLASK_HOST = "localhost"
 DEFAULT_FLASK_PORT = 5000
+
+DEFAULT_CACHE_SIZE = 5
+
+
+class ExceedsCacheLimitError(MemoryError):
+    """
+    Attempt to save item that exceeds alloted space
+    """
+
+    def __init__(self, exceeds_by: float):
+        super().__init__(f"Data exceeds allocated cache by {exceeds_by:.2f} GB")
+        self.exceeds_by = exceeds_by
+
+
+class ReservedCacheFullError(MemoryError):
+    """
+    All space is reserved but not available to delete, cannot download anymore to cache
+    """
+
+    def __init__(self):
+        super().__init__("Reserved cache is full, try again later")
 
 
 class CacheManager:
-    def __init__(self):
+    def __init__(self, max_size: float = DEFAULT_CACHE_SIZE):
         """
         Initialize the cache manager
+
+        :param max_size: Max size of cache in GB (Default: 5)
         """
         self._root_cache_dir = None
-        self._model_cache_dir = None
-        self._strace_cache_dir = None
-        self._vuln_cache_dir = None
         self._index = dict()
+        self._cache_buffer_size = 0
+        self._current_size = 0
+        self._max_size = max_size
 
-    def _update_last_accessed(self, model_uid: str) -> None:
+    def _init_model_cache(self, model_uid: str, size: float) -> None:
         """
-        Update the last time a model was accessed
-        todo - have LRU cache to prevent exceeding space
+        Reserve space for a new model
+
+        :param model_uid: Model UID to save space for
+        :param size: Size in GB to reserve space for
+        """
+        logger.debug_msg(f"Adding new model '{model_uid}' to index")
+        self._cache_buffer_size += size
+        self._index[model_uid] = {
+            'cache_dir': tempfile.TemporaryDirectory(prefix=f"{model_uid}-", dir=self._root_cache_dir),
+            'last_accessed': datetime.now(),
+            'on_device': False  # model is not on device yet
+        }
+        logger.debug_msg(f"Reserved {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
+
+    def _free_reserved_model_cache(self, model_uid: str, size: float, is_success: bool = True) -> None:
+        """
+        Free space reserved in the buffer
+
+        :param model_uid: Model UID to save space for
+        :param size: Size in GB to reserve space for
+        :param is_success: Successfully installed on device (default: True)
+        """
+        self._index[model_uid]['on_device'] = is_success  # indicate successful
+        self._cache_buffer_size -= size
+        logger.debug_msg(
+            f"Freed {size:.2f} GB in buffer, buffer is {(self._cache_buffer_size / self._max_size) * 100:.2f}% full")
+
+    def _get_model_cache_dir(self, model_uid: str) -> str:
+        """
+        Get the directory this model and all related files are stored in
 
         :param model_uid: Model UID to update the time of
+        :return: Path to model working dir
         """
-        if model_uid not in self._index:
-            logger.debug_msg(f"Adding new model '{model_uid}' to index")
-        self._index[model_uid] = datetime.now()
+        self._index[model_uid]['last_accessed'] = datetime.now()
+        return self._index[model_uid]['cache_dir'].name
+
+    def _get_cache_size(self) -> float:
+        """
+        Calculate space in cache in GB
+
+        :returns: Current size of cache in GB
+        """
+        total = 0
+        for dirpath, _, filenames in os.walk(self._root_cache_dir):
+            for f in filenames:
+                fp = os.path.join(dirpath, f)
+                if os.path.isfile(fp):
+                    total += os.path.getsize(fp)
+        return total / (1024 ** 3)  # Convert bytes to GB
+
+    def _cache_has_space(self, block_size: float) -> bool:
+        """
+        Check if space in the cache to save data
+
+        :param block_size: Size of data in GB to save
+        :raises ExceedsCacheLimitError: If attempt to save file greater than the allocated cache space
+        :returns: True if space, false otherwise
+        """
+        # item exceeds empty cache
+        if block_size > self._max_size:
+            raise ExceedsCacheLimitError(block_size - self._max_size)
+        # ensure space in device and in buffer
+        return self._get_cache_size() + self._cache_buffer_size + block_size < self._max_size
+
+    def _ensure_cache_space(self, block_size: float) -> None:
+        """
+        Ensure space in cache to for data
+
+        :param block_size: Size of data in GB to save
+        """
+        # constantly evict until enough space
+        while not self._cache_has_space(block_size):
+            self.evict()
+
+    def evict(self, model_uid: str = None) -> None:
+        """
+        Remove the least recently used model and related files from the cache
+
+        :param model_uid: Optional Model UID to delete, default LRU
+        """
+        if model_uid:
+            muid = model_uid
+        else:
+            # there are no models on device that can be evicted
+            if not any(entry.get('on_device') for entry in self._index.values()):
+                raise ReservedCacheFullError()
+            # else get lru muid
+            muid = min(self._index, key=lambda k: self._index[k]['last_accessed'])
+        before_size = self._get_cache_size()
+        self._index[muid]['cache_dir'].cleanup()
+        self._current_size = self._get_cache_size()  # update the new size
+        self._index.pop(muid, None)  # remove from index
+        logger.debug_msg(f"Removed model '{muid}' from cache, freed {before_size - self._current_size:.2f} GB of space")
+        logger.debug_msg(f"Cache is {(self._current_size / self._max_size) * 100:.2f}% full")
 
     def cache_download_model(self, model_url: str) -> str:
         """
@@ -59,10 +170,25 @@ class CacheManager:
         :return: UID of model
         """
         logger.debug_msg(f"Caching model from '{model_url}'")
+        # ensure space in cache
+        response = requests.head(model_url, allow_redirects=True)
+        size_bytes_gb = int(response.headers.get('Content-Length', 0)) / (1024 ** 3)
+        self._ensure_cache_space(size_bytes_gb)  # convert to gb
+        self._current_size += size_bytes_gb  # reserve space
+        # save model
         model_uid = _generate_uid(model_url)
-        model_cache_path = asyncio.run(download_model(model_url, self._model_cache_dir, model_uid))
+        self._init_model_cache(model_uid, size_bytes_gb)
+        try:
+            model_cache_path = asyncio.run(download_model(model_url, self._get_model_cache_dir(model_uid), model_uid))
+            self._free_reserved_model_cache(model_uid, size_bytes_gb)
+        except Exception as e:
+            # evict on failure
+            logger.warn("Failed to download model")
+            self._free_reserved_model_cache(model_uid, size_bytes_gb, False)
+            self.evict(model_uid)
+            raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
-        self._update_last_accessed(model_uid)
+        logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
 
     def cache_upload_model(self, model_file_data: bytes) -> str:
@@ -73,13 +199,27 @@ class CacheManager:
         :return: UID of model
         """
         logger.debug_msg(f"Caching model via file upload")
+        # ensure space in cache
+        size_bytes_gb = len(model_file_data) / (1024 ** 3)  # convert to gb
+        self._ensure_cache_space(size_bytes_gb)
+        self._current_size += size_bytes_gb  # reserve space
+        # save model
         model_uid = _generate_uid(model_file_data)
-        model_cache_path = f"{self._model_cache_dir}/{model_uid}"
-        # save file
-        with open(model_cache_path, 'wb') as f:
-            f.write(model_file_data)
+        self._init_model_cache(model_uid, size_bytes_gb)
+        model_cache_path = self.get_model_file_path(model_uid)
+        try:
+            # save file
+            with open(model_cache_path, 'wb') as f:
+                f.write(model_file_data)
+            self._free_reserved_model_cache(model_uid, size_bytes_gb)
+        except Exception as e:
+            # evict on failure
+            logger.warn("Failed to download model")
+            self._free_reserved_model_cache(model_uid, size_bytes_gb, False)
+            self.evict(model_uid)
+            raise e
         logger.debug_msg(f"Model cached to '{model_cache_path}'")
-        self._update_last_accessed(model_uid)
+        logger.debug_msg(f"Cache is {(self._get_cache_size() / self._max_size) * 100:.2f}% full")
         return model_uid
 
     def cache_scan(self, model_uid: str, serialization_method: str, use_cache: bool = True) -> str:
@@ -91,8 +231,6 @@ class CacheManager:
         :param use_cache: Use cached values if available (Default: True)
         :returns: Path to scan results csv
         """
-        self._update_last_accessed(model_uid)
-
         # If using cache and file is saved, return path
         scan_result_path = self.get_model_result_file_path(model_uid, serialization_method, 'scan')
         if use_cache and os.path.exists(scan_result_path):
@@ -121,7 +259,7 @@ class CacheManager:
         :param model_uid: UID of model to get
         :return: Path to model file
         """
-        return f"{self._model_cache_dir}/{model_uid}"
+        return f"{self._get_model_cache_dir(model_uid)}/{model_uid}"
 
     def get_model_result_file_path(self, model_uid: str, serialization_method: str,
                                    result: Literal['scan', 'strace-dump', 'strace-csv']) -> str:
@@ -134,13 +272,14 @@ class CacheManager:
         :return: Path to model file result
         """
         file_id = f"{model_uid}-{serialization_method}"
+        model_cache_dir = self._get_model_cache_dir(model_uid)
         match result:
             case 'strace-dump':
-                return f"{self._strace_cache_dir}/{file_id}.dump"
+                return f"{model_cache_dir}/{file_id}.dump"
             case 'strace-csv':
-                return f"{self._strace_cache_dir}/{file_id}.csv"
+                return f"{model_cache_dir}/{file_id}.csv"
         # default scan
-        return f"{self._vuln_cache_dir}/{file_id}.csv"
+        return f"{model_cache_dir}/{file_id}.csv"
 
     @property
     def index(self):
@@ -151,9 +290,6 @@ class CacheManager:
         Create a new root temporary directory to cache data
         """
         self._root_cache_dir = tempfile.mkdtemp(prefix='mald-')
-        self._model_cache_dir = tempfile.mkdtemp(prefix='model-', dir=self._root_cache_dir)
-        self._strace_cache_dir = tempfile.mkdtemp(prefix='strace-', dir=self._root_cache_dir)
-        self._vuln_cache_dir = tempfile.mkdtemp(prefix='vuln-', dir=self._root_cache_dir)
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
@@ -166,7 +302,7 @@ class CacheManager:
 
 class MaldAPIServer:
     def __init__(self, cache_manager: CacheManager,
-                 host: str = "localhost", port: int = DEFAULT_FLASK_PORT,
+                 host: str = DEFAULT_FLASK_HOST, port: int = DEFAULT_FLASK_PORT,
                  debug: bool = False):
         """
         Create a new Flask API Server for mald cli
@@ -213,7 +349,11 @@ class MaldAPIServer:
             # attempt to download model
             try:
                 model_uid = self._cache_manager.cache_download_model(data['url'])
+            except ReservedCacheFullError as e:
+                logger.warn(e)
+                return jsonify({'error_msg': str(e)}), 503
             except Exception as e:
+                logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
@@ -233,11 +373,14 @@ class MaldAPIServer:
                 500: Failed to download model
             """
             logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/upload")
-            model_file_date = request.data
             # attempt to cache model
             try:
-                model_uid = self._cache_manager.cache_upload_model(model_file_date)
+                model_uid = self._cache_manager.cache_upload_model(request.data)
+            except ReservedCacheFullError as e:
+                logger.warn(e)
+                return jsonify({'error_msg': str(e)}), 503
             except Exception as e:
+                logger.error_exp(e)
                 return jsonify({'error_msg': str(e)}), 500
             # successfully downloaded model
             return jsonify({'model_uid': model_uid}), 201
@@ -363,6 +506,32 @@ class MaldAPIServer:
             except Exception as e:
                 return jsonify({'error_msg': str(e)}), 500
 
+        @self._app.route(f"{API_VERSION}/cache", methods=['DELETE'])
+        def delete_from_cache():
+            """
+            Delete model and related files from cache
+
+            Request Params
+                muid: UID of cached model to use
+            Return codes
+                204: Success, model was deleted
+                400: Missing muid param
+                404: muid is not found
+            """
+            logger.debug_msg(f"{request.remote_addr} | {API_VERSION}/cache")
+            muid = request.args.get('muid')
+            # ensure muid present
+            if not muid:
+                return jsonify({'error_msg': "Missing 'muid' argument"}), 400
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return jsonify({'error_msg': f"muid '{muid}' not found"}), 404
+            try:
+                self._cache_manager.evict(muid)
+                return '', 204
+            except Exception as e:
+                return jsonify({'error_msg': str(e)}), 500
+
         @self._app.errorhandler(404)
         def not_found_error(e):
             return jsonify({'error_msg': 'Resource not found'}), 404
@@ -388,3 +557,8 @@ def _generate_uid(uri: str | bytes) -> str:
         encoding = uri
     # else just hash uri
     return hashlib.md5(encoding).hexdigest()[:5]
+
+
+if __name__ == '__main__':
+    with CacheManager() as cm:
+        MaldAPIServer(cm).run()

@@ -104,8 +104,7 @@ class SerializationMethod(Enum):
     TORCHSCRIPT = "torchscript", torch.jit.load, 'import torch; torch.jit.load("{model_file_path}")'
     JOBLIB = "joblib", joblib.load, 'import joblib; joblib.load("{model_file_path}")'
     DILL = "dill", dill.load, 'import dill; dill.load("{model_file_path}")'
-    # FIXME - need to load bytes not file
-    PICKLE = "pickle", _load_pickle, 'import pickle; pickle.load("{model_file_path}")'
+    PICKLE = "pickle", _load_pickle, 'import pickle; f=open("{model_file_path}, "rb"); pickle.load(f); f.close();'
     TORCH = "torch", _load_torch, 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
 
     @classmethod
