@@ -1,16 +1,9 @@
 import os
-import pickle
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
 from typing import List
 
 import aiohttp
-import dill
-import joblib
-import numpy as np
-import onnx
-import tensorflow as tf
-import torch
 from tqdm import tqdm
 
 from util.logger import logger
@@ -63,25 +56,6 @@ def test_load_method(model_file_path: str, serialization_method: "SerializationM
         return False
 
 
-def _load_pickle(model_file_path: str) -> None:
-    """
-    Load a pickle file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    with open(model_file_path, 'rb') as f:
-        pickle.load(f)
-
-
-def _load_torch(model_file_path: str) -> None:
-    """
-    Load a torch file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    torch.load(model_file_path, map_location=torch.device('cpu'))
-
-
 """
 ADDING ADDITIONAL SERIALIZATION METHODS
 =====
@@ -93,17 +67,98 @@ ADDING ADDITIONAL SERIALIZATION METHODS
 """
 
 
+def _load_tensorflow(model_file_path: str) -> None:
+    """
+    Load a tensorflow file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import tensorflow as tf
+    tf.keras.models.load_model(model_file_path)
+
+
+def _load_numpy(model_file_path: str) -> None:
+    """
+    Load a numpy file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import numpy as np
+    np.load(model_file_path)
+
+
+def _load_onnx(model_file_path: str) -> None:
+    """
+    Load an onnx file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import onnx
+    onnx.load(model_file_path)
+
+
+def _load_torchscript(model_file_path: str) -> None:
+    """
+    Load a torch script file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import torch
+    torch.jit.load(model_file_path)
+
+
+def _load_joblib(model_file_path: str) -> None:
+    """
+    Load a joblib file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import joblib
+    joblib.load(model_file_path)
+
+
+def _load_dill(model_file_path: str) -> None:
+    """
+    Load a dill file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import dill
+    dill.load(model_file_path)
+
+
+def _load_pickle(model_file_path: str) -> None:
+    """
+    Load a pickle file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import pickle
+    with open(model_file_path, 'rb') as f:
+        pickle.load(f)
+
+
+def _load_torch(model_file_path: str) -> None:
+    """
+    Load a torch file
+
+    :param model_file_path: Path to model to attempt to load
+    """
+    import torch
+    torch.load(model_file_path, map_location=torch.device('cpu'))
+
+
 class SerializationMethod(Enum):
     """
     Supported model serialization methods
     serialization method name, load method, load method as fstring
     """
-    TENSORFLOW = "tensorflow", tf.keras.models.load_model, 'import tensorflow; tensorflow.keras.models.load_model("{model_file_path}")'
-    NUMPY = "numpy", np.load, 'import numpy; numpy.load("{model_file_path}")'
-    ONNX = "onnx", onnx.load, 'import onnx; onnx.load("{model_file_path}")'
-    TORCHSCRIPT = "torchscript", torch.jit.load, 'import torch; torch.jit.load("{model_file_path}")'
-    JOBLIB = "joblib", joblib.load, 'import joblib; joblib.load("{model_file_path}")'
-    DILL = "dill", dill.load, 'import dill; dill.load("{model_file_path}")'
+    TENSORFLOW = "tensorflow", _load_tensorflow, 'import tensorflow; tensorflow.keras.models.load_model("{model_file_path}")'
+    NUMPY = "numpy", _load_numpy, 'import numpy; numpy.load("{model_file_path}")'
+    ONNX = "onnx", _load_onnx, 'import onnx; onnx.load("{model_file_path}")'
+    TORCHSCRIPT = "torchscript", _load_torchscript, 'import torch; torch.jit.load("{model_file_path}")'
+    JOBLIB = "joblib", _load_joblib, 'import joblib; joblib.load("{model_file_path}")'
+    DILL = "dill", _load_dill, 'import dill; dill.load("{model_file_path}")'
     PICKLE = "pickle", _load_pickle, 'import pickle; f=open("{model_file_path}, "rb"); pickle.load(f); f.close();'
     TORCH = "torch", _load_torch, 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
 
