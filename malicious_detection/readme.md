@@ -11,7 +11,7 @@
 1. Build image
 
 ```bash
-docker build -t mald:1.3.1 .
+docker build -t mald .
 ```
 
 > [!WARNING]  
@@ -20,7 +20,7 @@ docker build -t mald:1.3.1 .
 2. Run container
 
 ```bash
-docker run --rm -it mald:1.3.1 <cmd>
+docker run --rm -it mald <cmd>
 ```
 
 Replace `<cmd>` with cli args for `mald`
@@ -33,7 +33,7 @@ Replace `<cmd>` with cli args for `mald`
 - [strace](#strace)
 - [server](#server)
 
-Docker: `docker run --rm -it mald:1.3.1`
+Docker: `docker run --rm -it mald`
 
 ```
 usage: mald [-h] [-l <log level>] [-s]
@@ -60,7 +60,7 @@ options:
 
 #### Scan
 
-Docker: `docker run --rm -it mald:1.3.1 scan -h`
+Docker: `docker run --rm -it mald scan -h`
 
 ```
 usage: mald scan [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
@@ -78,13 +78,13 @@ options:
                         commands
 ```
 
-URL Example: `docker run --rm -it -v "$(pwd)/out:/out" mald:1.3.1 scan -u <url> -s <method> -o /out/out.csv`
+URL Example: `docker run --rm -it -v "$(pwd)/out:/out" mald scan -u <url> -s <method> -o /out/out.csv`
 
 - `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
 
 File
 Example:
-`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald:1.3.1 scan -f /in/<model-file> -s <method> -o /out/out.csv`
+`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald scan -f /in/<model-file> -s <method> -o /out/out.csv`
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
@@ -92,7 +92,7 @@ Example:
 
 #### Identify
 
-Docker: `docker run --rm -it mald:1.3.1 identify -h`
+Docker: `docker run --rm -it mald identify -h`
 
 ```
 usage: mald identify [-h] (-u <url> | -f <file-path>)
@@ -105,7 +105,7 @@ options:
                         Path to model locally to scan
 ```
 
-URL Example: `docker run --rm -it mald:1.3.1 identify -u <url> -s <method>`
+URL Example: `docker run --rm -it mald identify -u <url> -s <method>`
 
 File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f /in/<model-file>`
 
@@ -113,7 +113,7 @@ File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f 
 
 #### Stack-trace
 
-Docker: `docker run --rm -it mald:1.3.1 stack-trace -h`
+Docker: `docker run --rm -it mald stack-trace -h`
 
 ```
 usage: mald stack-trace [-h] (-u <url> | -f <file-path>) -s <method> -o
@@ -131,7 +131,7 @@ options:
                         Path to save csv of the stack track
 ```
 
-URL Example: `docker run --rm -it mald:1.3.1 stack-trace -u <url> -s <method>`
+URL Example: `docker run --rm -it mald stack-trace -u <url> -s <method>`
 
 File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" stack-trace -f /in/<model-file>`
 
@@ -139,7 +139,7 @@ File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" stack-trace 
 
 #### Strace
 
-Docker: `docker run --rm mald:1.3.1 strace -h`
+Docker: `docker run --rm mald strace -h`
 
 ```
 usage: mald strace [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
@@ -162,13 +162,13 @@ options:
 ```
 
 URL
-Example: `docker run --rm -it -v "$(pwd)/out:/out" mald:1.3.1 strace <dump|csv> -u <url> -s <method> -o /out/out.csv`
+Example: `docker run --rm -it -v "$(pwd)/out:/out" mald strace <dump|csv> -u <url> -s <method> -o /out/out.csv`
 
 - `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
 
 File
 Example:
-`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald:1.3.1 strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/out.csv`
+`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/out.csv`
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
@@ -176,7 +176,7 @@ Example:
 
 #### Server
 
-Docker: `docker run --rm mald:1.3.1 server -h`
+Docker: `docker run --rm mald server -h`
 
 ```
 usage: mald server [-h] [-H <domain>] [-p <port>] [-d]
@@ -192,7 +192,7 @@ options:
                         Size of cache to use in GB (Default: 5.0 GB)
 ```
 
-Usage: `docker run --rm -it -p "5000:5000" mald:1.3.1 server -H 0.0.0.0`
+Usage: `docker run --rm -it -p "5000:5000" mald server -H 0.0.0.0`
 
 - `-p "5000:5000"`: Exposes port 5000 to external API requests to the container
 - `-H 0.0.0.0`: Ensure the API server is listening from ALL addresses

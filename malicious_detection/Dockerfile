@@ -1,4 +1,4 @@
-FROM python:3.12-alpine3.21 AS stracepy
+FROM python:3.11-alpine3.22 AS stracepy
 ENV STRACEPY_GITHUB="https://github.com/bmwcarit/stracepy.git"
 # install prereqs
 RUN apk add --no-cache git && pip --no-cache install setuptools
@@ -9,27 +9,25 @@ RUN git clone $STRACEPY_GITHUB \
 
 FROM python:3.11-slim AS mald
 LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
-LABEL version=1.3.1
+LABEL version=1.3.2
 LABEL name="mald"
-ENV HOME="/home/mald"
-ENV PATH="$HOME/.local/bin:$PATH"
+ENV TF_CPP_MIN_LOG_LEVEL=2
 
 # install prereqs
 RUN apt update && apt install strace -y && rm -rf /var/lib/apt/lists/*
 # create user
-RUN useradd -ms /bin/bash mald
-# copy manifests
-WORKDIR $HOME
-COPY --chown=mald:mald requirements.txt $HOME
+RUN useradd -M mald
+WORKDIR /app
+# install stracepy
 COPY --chown=mald:mald --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
+RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy
 # install dependencies
-USER mald
-RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl  && rm -rf /tmp/stracepy
-RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt
-RUN rm -rf /tmp/pip_cache
-# copy code maldetect code
-# Copy here to no need to reinstall dependencies
-COPY --chown=mald:mald mald $HOME/mal_detect/
+COPY --chown=mald:mald *requirements.txt /app
+RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r ml-requirements.txt
+RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt && rm -rf /tmp/pip_cache
+# copy code mald code
+COPY --chown=mald:mald mald mald
 
-ENTRYPOINT [ "python3", "mal_detect" ]
+USER mald
+ENTRYPOINT [ "python3", "mald" ]
 CMD [ "-h" ]
