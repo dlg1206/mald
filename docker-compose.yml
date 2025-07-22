@@ -2,7 +2,7 @@ services:
   api:
     build: 
       context: ./malicious_detection
-      dockerfile: Dockerfile
+      dockerfile: malicious_detection/mald/Dockerfile
     command: -l DEBUG server -H 0.0.0.0
 
   webapp:

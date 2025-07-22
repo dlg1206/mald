@@ -29,7 +29,7 @@ RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt
 RUN rm -rf /tmp/pip_cache
 # copy code maldetect code
 # Copy here to no need to reinstall dependencies
-COPY --chown=mald:mald malicious_detection $HOME/mal_detect/
+COPY --chown=mald:mald mald $HOME/mal_detect/
 
 ENTRYPOINT [ "python3", "mal_detect" ]
 CMD [ "-h" ]
