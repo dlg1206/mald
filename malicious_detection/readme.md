@@ -1,6 +1,6 @@
-# MALD: MALicous Detection
+# mald: **MAL**icous **D**etection
 
-> MALD is CLI tool that can analyze model serialization and look for suspicious techniques
+> mald is CLI tool that can analyze model serialization and look for suspicious techniques
 
 > [!WARNING]  
 > Deploy using Docker. Unknown and potentially malicious models are actively loaded into memory, Docker creates and

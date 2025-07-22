@@ -2,7 +2,7 @@ import asyncio
 from argparse import Namespace
 from tempfile import TemporaryDirectory
 
-from cli.command import scan, identify, strace, server
+from cli.command import scan, identify, strace, server, stack_trace
 from cli.parser import create_parser
 from util.logger import Level, logger
 from util.model import download_model
@@ -33,8 +33,8 @@ def _execute(args: Namespace) -> None:
                 scan(model_file_path, args.serialization_method, args.output)
             case "identify":
                 identify(model_file_path)
-            # case "stack-trace":
-            #     stack_trace(model_file_path, args.serialization_method, args.output)
+            case "stack-trace":
+                stack_trace(model_file_path, args.serialization_method, args.output)
             case "strace":
                 strace(model_file_path, args.serialization_method, args.output, args.format)
 
