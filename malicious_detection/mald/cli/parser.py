@@ -90,10 +90,10 @@ def create_parser() -> ArgumentParser:
     _add_input_flags(identify)
 
     # stack-trace command
-    # stack_trace = commands.add_parser('stack-trace', help="Record the stack trace of when the model is loaded")
-    # _add_input_flags(stack_trace)
-    # _add_serialization_method(stack_trace)
-    # _add_output_path(stack_trace, "Path to save csv of the stack track")
+    stack_trace = commands.add_parser('stack-trace', help="Record the stack trace of when the model is loaded")
+    _add_input_flags(stack_trace)
+    _add_serialization_method(stack_trace)
+    _add_output_path(stack_trace, "Path to save csv of the stack track")
 
     # strace command
     strace = commands.add_parser('strace', help="Record the strace dump of when the model is loaded")

@@ -1,6 +1,6 @@
-# MALD: MALicous Detection
+# mald: **MAL**icous **D**etection
 
-> MALD is CLI tool that can analyze model serialization and look for suspicious techniques
+> mald is CLI tool that can analyze model serialization and look for suspicious techniques
 
 > [!WARNING]  
 > Deploy using Docker. Unknown and potentially malicious models are actively loaded into memory, Docker creates and
@@ -11,7 +11,7 @@
 1. Build image
 
 ```bash
-docker build -t mald:1.3.1 .
+docker build -t mald .
 ```
 
 > [!WARNING]  
@@ -20,7 +20,7 @@ docker build -t mald:1.3.1 .
 2. Run container
 
 ```bash
-docker run --rm -it mald:1.3.1 <cmd>
+docker run --rm -it mald <cmd>
 ```
 
 Replace `<cmd>` with cli args for `mald`
@@ -29,20 +29,23 @@ Replace `<cmd>` with cli args for `mald`
 
 - [scan](#scan)
 - [indentify](#identify)
+- [stack-trace](#stack-trace)
 - [strace](#strace)
 - [server](#server)
 
-Docker: `docker run --rm -it mald:1.3.1`
+Docker: `docker run --rm -it mald`
 
 ```
-usage: mald [-h] [-l <log level>] [-s] {scan,identify,strace,server} ...
+usage: mald [-h] [-l <log level>] [-s]
+            {scan,identify,stack-trace,strace,server} ...
 
 CLI to for malicious detection scripts
 
 positional arguments:
-  {scan,identify,strace,server}
+  {scan,identify,stack-trace,strace,server}
     scan                Scan a model for suspicious and exploitable commands
     identify            Identify supported serialization methods for a model
+    stack-trace         Record the stack trace of when the model is loaded
     strace              Record the strace dump of when the model is loaded
     server              Launch API server for CLI methods
 
@@ -52,13 +55,12 @@ options:
                         Set log level (Default: INFO) (['INFO', 'DEBUG',
                         'ERROR'])
   -s, --silent          Run in silent mode
-  
 ---
 ```
 
 #### Scan
 
-Docker: `docker run --rm -it mald:1.3.1 scan -h`
+Docker: `docker run --rm -it mald scan -h`
 
 ```
 usage: mald scan [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
@@ -76,12 +78,13 @@ options:
                         commands
 ```
 
-URL Example: `docker run --rm -it -v "$(pwd)/out:/out" mald:1.3.1 scan -u <url> -s <method> -o /out/out.csv`
+URL Example: `docker run --rm -it -v "$(pwd)/out:/out" mald scan -u <url> -s <method> -o /out/out.csv`
 
 - `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
 
 File
-Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald:1.3.1 scan -f /in/<model-file> -s <method> -o /out/out.csv`
+Example:
+`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald scan -f /in/<model-file> -s <method> -o /out/out.csv`
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
@@ -89,7 +92,7 @@ Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/o
 
 #### Identify
 
-Docker: `docker run --rm -it mald:1.3.1 identify -h`
+Docker: `docker run --rm -it mald identify -h`
 
 ```
 usage: mald identify [-h] (-u <url> | -f <file-path>)
@@ -102,15 +105,41 @@ options:
                         Path to model locally to scan
 ```
 
-URL Example: `docker run --rm -it mald:1.3.1 identify -u <url> -s <method>`
+URL Example: `docker run --rm -it mald identify -u <url> -s <method>`
 
 File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f /in/<model-file>`
 
 - `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
 
+#### Stack-trace
+
+Docker: `docker run --rm -it mald stack-trace -h`
+
+```
+usage: mald stack-trace [-h] (-u <url> | -f <file-path>) -s <method> -o
+                        <file-path>
+
+options:
+  -h, --help            show this help message and exit
+  -u <url>, --url <url>
+                        URL of model to temporarily download and scan
+  -f <file-path>, --file <file-path>
+                        Path to model locally to scan
+  -s <method>, --serialization-method <method>
+                        Serialization method used when serializing the model
+  -o <file-path>, --output <file-path>
+                        Path to save csv of the stack track
+```
+
+URL Example: `docker run --rm -it mald stack-trace -u <url> -s <method>`
+
+File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" stack-trace -f /in/<model-file>`
+
+- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+
 #### Strace
 
-Docker: `docker run --rm mald:1.3.1 strace -h`
+Docker: `docker run --rm mald strace -h`
 
 ```
 usage: mald strace [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
@@ -133,12 +162,13 @@ options:
 ```
 
 URL
-Example: `docker run --rm -it -v "$(pwd)/out:/out" mald:1.3.1 strace <dump|csv> -u <url> -s <method> -o /out/out.csv`
+Example: `docker run --rm -it -v "$(pwd)/out:/out" mald strace <dump|csv> -u <url> -s <method> -o /out/out.csv`
 
 - `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
 
 File
-Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald:1.3.1 strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/out.csv`
+Example:
+`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/out.csv`
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
@@ -146,7 +176,7 @@ Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/o
 
 #### Server
 
-Docker: `docker run --rm mald:1.3.1 server -h`
+Docker: `docker run --rm mald server -h`
 
 ```
 usage: mald server [-h] [-H <domain>] [-p <port>] [-d]
@@ -162,7 +192,7 @@ options:
                         Size of cache to use in GB (Default: 5.0 GB)
 ```
 
-Usage: `docker run --rm -it -p "5000:5000" mald:1.3.1 server -H 0.0.0.0`
+Usage: `docker run --rm -it -p "5000:5000" mald server -H 0.0.0.0`
 
 - `-p "5000:5000"`: Exposes port 5000 to external API requests to the container
 - `-H 0.0.0.0`: Ensure the API server is listening from ALL addresses
