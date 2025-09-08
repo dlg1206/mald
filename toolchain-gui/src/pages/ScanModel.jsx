@@ -13,8 +13,8 @@ function ScanModel() {
   const [logs, setLogs] = useState([]);            // stores status/output messages
   const [selectedSerialization, setSelectedSerialization] = useState('');   // dropdown selection
   const [csvData, setCsvData] = useState([]);
-  const [scanCompleted, setScanCompleted] = useState(false);  // controls visability of table section
-  const [file, setFile] = useState([]);       // for model file uplaod 
+  const [scanCompleted, setScanCompleted] = useState(false);  // controls visibility of table section
+  const [file, setFile] = useState([]);       // for model file upload
 
   const appendLog = (msg) => {
     setLogs((prev) => [...prev, msg]);  // append messages to the log box
@@ -97,7 +97,7 @@ function ScanModel() {
                 <Form.Group 
                 controlId="formUrl-formFile"
                 >
-                  <Form.Label>STEP 1:</Form.Label>
+                  <Form.Label column sm={2}>STEP 1:</Form.Label>
                   <p>Insert the link of an open source model you want to scan.</p>
                   <Form.Control
                     type="url"
@@ -113,7 +113,7 @@ function ScanModel() {
                   <p></p>
                   <p></p>
                 <div className="mx-auto" style={{ width: '50px' }}><p>- OR -</p> </div>
-                  <Form.Label>Upload a model file.</Form.Label>
+                  <Form.Label column sm={2}>Upload a model file.</Form.Label>
                   <Form.Control
                     type="file"
                     //multiple      <--uncomment all if you ant multiple files
@@ -129,7 +129,7 @@ function ScanModel() {
                 </Form.Group>
                 <p></p>
                 <Form.Group controlId="SerializationSelect">
-                  <Form.Label>STEP 2 (optional):</Form.Label>
+                  <Form.Label column sm={2}>STEP 2 (optional):</Form.Label>
                   <p>Select a serialization method</p>
                   <Form.Select
                     value={selectedSerialization}
