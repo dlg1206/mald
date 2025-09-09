@@ -47,9 +47,8 @@ function ScanModel() {
                 formData.append("file", file);
             }
             formData.append("serialization", selectedSerialization);
-            const backendEndpoint = "/scanner";
             appendLog("Scanning model...");  // adds message to log
-            const {data} = await axios.post(backendEndpoint, formData, {
+            const {data} = await axios.post('/scanner', formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 }

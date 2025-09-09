@@ -13,4 +13,4 @@ USER mald-backend
 # launch backend
 ENTRYPOINT ["gunicorn"]
 # can change options if wish, must end with 'app:app' though
-CMD ["-w", "4", "-b", "0.0.0.0:8000", "app:app"]
+CMD ["-w", "4", "-b", "0.0.0.0:4000", "app:app"]
