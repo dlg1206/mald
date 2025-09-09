@@ -12,22 +12,26 @@ LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
 LABEL version=1.3.2
 LABEL name="mald"
 ENV TF_CPP_MIN_LOG_LEVEL=2
-
+ENV PYTHONPATH=/app/mald
+WORKDIR /app
+# install ml-libs
+COPY ml-requirements.txt /app
+RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r ml-requirements.txt
 # install prereqs
 RUN apt update && apt install strace -y && rm -rf /var/lib/apt/lists/*
-# create user
-RUN useradd -M mald
-WORKDIR /app
 # install stracepy
-COPY --chown=mald:mald --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
-RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy
+COPY --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
+RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy]
 # install dependencies
-COPY --chown=mald:mald *requirements.txt /app
-RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r ml-requirements.txt
+ARG GUNICORN_VERSION=23.0.0
+RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary gunicorn==$GUNICORN_VERSION
+COPY requirements.txt /app
 RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt && rm -rf /tmp/pip_cache
 # copy code mald code
-COPY --chown=mald:mald mald mald
-
+COPY mald mald
+# create user
+RUN useradd -M mald
 USER mald
+# launch cli
 ENTRYPOINT [ "python3", "mald" ]
 CMD [ "-h" ]

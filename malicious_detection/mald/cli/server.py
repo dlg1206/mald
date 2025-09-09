@@ -26,10 +26,10 @@ Description: Flask API server for hosting the malicious detection as a service
 """
 
 API_VERSION = "/api/v1"
-DEFAULT_FLASK_HOST = "localhost"
-DEFAULT_FLASK_PORT = 5000
+DEFAULT_FLASK_HOST = os.getenv('HOST', "localhost")
+DEFAULT_FLASK_PORT = os.getenv('PORT', 5000)
 
-DEFAULT_CACHE_SIZE = 5
+DEFAULT_CACHE_SIZE = os.getenv('CACHE_SIZE', 5)
 
 
 class ExceedsCacheLimitError(MemoryError):
@@ -583,6 +583,10 @@ class MaldAPIServer:
         # no reload so no 2 cache directories
         self._app.run(host=self._host, port=self._port, debug=self._debug, use_reloader=False)
 
+    @property
+    def app(self):
+        return self._app
+
 
 def _generate_uid(uri: str | bytes) -> str:
     """
@@ -597,3 +601,15 @@ def _generate_uid(uri: str | bytes) -> str:
         encoding = uri
     # else just hash uri
     return hashlib.md5(encoding).hexdigest()[:5]
+
+
+def prod() -> Flask:
+    """
+    Create a production instance of the mald cli server.
+    Used with gunicorn for prod deployment
+
+    :return: Flask App
+    """
+    cache_manager = CacheManager()
+    server = MaldAPIServer(cache_manager)
+    return server.app

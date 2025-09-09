@@ -1,13 +1,13 @@
 services:
   api:
     build: 
-      context: ./malicious_detection
+      context: malicious_detection
       dockerfile: Dockerfile
     command: -l DEBUG server -H 0.0.0.0
 
   webapp:
     build: 
-      context: ./toolchain-gui
+      context: toolchain-gui
       dockerfile: Dockerfile
     ports:
       - "3000:3000"
@@ -16,7 +16,7 @@ services:
 
   backend:
     build: 
-      context: ./backend
+      context: backend
       dockerfile: Dockerfile
     environment:
       HOST: "0.0.0.0"
