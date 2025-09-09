@@ -8,7 +8,8 @@ services:
   # mald cli server
   api:
     image: mald
-    build: malicious_detection
+    build: mald
+    container_name: mald
     pull_policy: never  # always use local copy
     entrypoint: gunicorn
     command: ["-w", "4", "-b", "0.0.0.0:5000", "cli.server:prod()"]
@@ -17,7 +18,7 @@ services:
   gui:
     image: mald-gui
     container_name: mald-gui
-    build: toolchain-gui
+    build: gui
     pull_policy: never  # always use local copy
     ports:
       - "80:80"
@@ -28,6 +29,7 @@ services:
   backend:
     image: mald-backend
     build: backend
+    container_name: mald-backend
     pull_policy: never  # always use local copy
     environment:
       MALD_SERVICE_HOST: "api"
