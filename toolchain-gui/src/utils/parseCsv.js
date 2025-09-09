@@ -4,13 +4,13 @@
 export function parseCsv(csvText) {
     const [headerLine, ...lines] = csvText.trim().split("\n");
     const headers = headerLine.split(",");
-  
+
     return lines.map(line => {
-      const values = line.split(",");
-      return headers.reduce((obj, header, i) => {
-        obj[header] = values[i];
-        return obj;
-      }, {});
+        const values = line.split(",");
+        return headers.reduce((obj, header, i) => {
+            obj[header] = values[i];
+            return obj;
+        }, {});
     });
-  }
+}
   

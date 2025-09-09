@@ -1,15 +1,19 @@
-FROM node:18
-# accept request from any address
-ENV HOST=0.0.0.0
-
-WORKDIR /app
-
+FROM node:22-alpine3.22 AS builder
+WORKDIR /build
+# install dependencies
 COPY package*.json ./
-RUN npm install
+RUN npm ci
+# build app
+COPY src src
+COPY index.html vite.config.js /build/
+RUN npm run build
 
-COPY . .
-
-EXPOSE 3000
-
-CMD ["npm", "start"]
-
+# Stage 2: Serve app with Nginx
+FROM nginx:1.29.1-alpine3.22 AS runtime
+# copy vite build
+RUN rm -rf /usr/share/nginx/html/*
+COPY --from=builder /build/dist /usr/share/nginx/html
+# copy nginx conf file
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+# launch ngnix
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
