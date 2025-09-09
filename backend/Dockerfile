@@ -1,16 +1,16 @@
-FROM python:3.12-slim AS file_handling
-LABEL name="file-handling"
-
+FROM python:3.13-alpine3.22 AS runtime
+# install dependencies
 WORKDIR /app
-
-EXPOSE 4000
-
+ARG GUNICORN_VERSION=23.0.0
+RUN pip install --no-cache-dir gunicorn==$GUNICORN_VERSION
 COPY requirements.txt .
-RUN apt-get update && apt-get install -y --no-install-recommends \
-	build-essential \
-	&& pip install --no-cache-dir -r requirements.txt \
-	&& apt-get remove -y build-essential \
-	&& apt-get autoremove -y && apt-get clean
-
-COPY . .
-CMD ["python", "app.py" ]
+RUN pip install --no-cache-dir -r requirements.txt
+# copy code
+COPY app.py .
+# non-root user
+RUN adduser -D -H mald-backend
+USER mald-backend
+# launch backend
+ENTRYPOINT ["gunicorn"]
+# can change options if wish, must end with 'app:app' though
+CMD ["-w", "4", "-b", "0.0.0.0:8000", "app:app"]
