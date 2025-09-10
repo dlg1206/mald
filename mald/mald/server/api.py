@@ -64,7 +64,8 @@ class MaldAPIServer:
             :param request: HTTP request
             :param data: DTO with url to download
             :returns:
-                201: Success, return UID of model
+                200: Success - model already in cache, return UID of model
+                201: Success - downloaded model, return UID of model
                 400: Url missing from body
                 503: There is no space in the cache at the moment, try again later
                 507: The file is too big to upload
@@ -74,9 +75,16 @@ class MaldAPIServer:
             # ensure url is there
             if not (data and data.url):
                 return JSONResponse({'error_msg': "'url' not found in request body"}, 400)
-            # attempt to download model
             try:
+                # check if model in cache
+                model_uid = self._cache_manager.contains(data.url)
+                if model_uid:
+                    logger.info("Using cached model")
+                    return JSONResponse({'model_uid': model_uid}, 200)
+                # cache miss, download model
+                logger.info("Cache miss - downloading model")
                 model_uid = await self._cache_manager.cache_download_model(data.url)
+                return JSONResponse({'model_uid': model_uid}, 201)
             except ReservedCacheFullError as e:
                 logger.warn(f"{data.url} | {str(e)}", e)
                 return JSONResponse({'error_msg': str(e)}, 503)
@@ -86,8 +94,6 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
-            # successfully downloaded model
-            return JSONResponse({'model_uid': model_uid}, 201)
 
         @self._app.post(f"{API_VERSION}/upload")
         async def upload(request: Request):
@@ -96,7 +102,8 @@ class MaldAPIServer:
 
             :param request: HTTP request
             :return:
-                201: Success, return UID of model
+                200: Success - model already in cache
+                201: Success -- file uploaded, return UID of model
                 400: File missing from body
                 503: There is no space in the cache at the moment, try again later
                 507: The file is too big to upload
@@ -106,7 +113,15 @@ class MaldAPIServer:
             # attempt to cache model
             try:
                 body_bytes = await request.body()
+                # check if model in cache
+                model_uid = self._cache_manager.contains(body_bytes)
+                if model_uid:
+                    logger.info("Using cached model")
+                    return JSONResponse({'model_uid': model_uid}, 200)
+                # cache miss, upload file
+                logger.info("Cache miss - uploading model")
                 model_uid = self._cache_manager.cache_upload_model(body_bytes)
+                return JSONResponse({'model_uid': model_uid}, 201)
             except ReservedCacheFullError as e:
                 logger.warn(e)
                 return JSONResponse({'error_msg': str(e)}, 503)
@@ -116,8 +131,6 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
-            # successfully downloaded model
-            return JSONResponse({'model_uid': model_uid}, 201)
 
         @self._app.get(f"{API_VERSION}/identify")
         def identify(request: Request, muid: str):
@@ -213,7 +226,7 @@ def prod() -> FastAPI:
     Create a production instance of the mald cli server.
     Used with uvicorn for prod deployment
 
-    :return: FlastAPI
+    :return: FastAPI
     """
     # configure logger if env set
     if os.getenv('LOG_LEVEL'):

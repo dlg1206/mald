@@ -133,6 +133,16 @@ class CacheManager:
         while not self._cache_has_space(block_size):
             self.evict()
 
+    def contains(self, uri: str | bytes) -> str | None:
+        """
+        Check if a model is in the cache
+
+        :param uri: URL of model to download or the bytes of the file
+        :return: Model ID if in cache, none otherwise
+        """
+        model_uid = _generate_uid(uri)
+        return model_uid if model_uid in self._index else None
+
     def evict(self, model_uid: str = None) -> None:
         """
         Remove the least recently used model and related files from the cache
