@@ -1,0 +1,8 @@
+# download
+aiohttp==3.12.15
+# api server
+uvicorn==0.35.0
+fastapi==0.116.1
+requests==2.32.5
+# util
+tqdm==4.67.1

@@ -1,0 +1,244 @@
+import os
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse
+from starlette.responses import JSONResponse
+
+from server.cache import CacheManager
+from server.cache import ReservedCacheFullError, ExceedsCacheLimitError
+from server.dto import DownloadRequest
+from util.logger import logger
+from util.model import determine_serialization_methods
+
+"""
+File: api.py
+
+Description: FastAPI server for hosting the malicious detection as a service
+
+@author Derek Garcia
+"""
+
+API_VERSION = "/api/v1"
+DEFAULT_HOST = os.getenv('HOST', "localhost")
+DEFAULT_PORT = os.getenv('PORT', 5000)
+
+
+class MaldAPIServer:
+    def __init__(self,
+                 cache_manager: CacheManager,
+                 app: FastAPI = None,
+                 host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
+                 debug: bool = False):
+        """
+        Create a new Flask API Server for mald cli
+
+        :param cache_manager: Cache manager instance to cache model data
+        :param app: Optional FastAPI app to bind route to
+        :param host: Host of flask server (Default: localhost)
+        :param port: Port of flask server (Default: 5000)
+        :param debug: Enable debug mode (Default: False)
+        """
+        self._cache_manager = cache_manager
+        # flask setup
+        self._app = app or FastAPI()    # init app if not provided
+        # flask config
+        self._host = host
+        self._port = port
+        self._debug = debug
+        self.setup_routes()  # create endpoints
+
+    def setup_routes(self):
+        """
+        Setup all API endpoints
+        """
+
+        # todo - check if in cache
+
+        @self._app.post(f"{API_VERSION}/download")
+        async def download(request: Request, data: DownloadRequest):
+            """
+            Download model from a URL
+            todo - return status?
+
+            Body Params
+                application/json
+                url: URL to download model from
+            Return codes
+                201: Success, return UID of model
+                400: URL missing from body
+                500: Failed to download model
+            """
+            logger.debug_msg(f"{request.client.host} | {API_VERSION}/download")
+            # ensure url is there
+            if not (data and data.url):
+                return JSONResponse({'error_msg': "'url' not found in request body"}, 400)
+            # attempt to download model
+            try:
+                model_uid = await self._cache_manager.cache_download_model(data.url)
+            except ReservedCacheFullError as e:
+                logger.warn(f"{data.url} | {str(e)}", e)
+                return JSONResponse({'error_msg': str(e)}, 503)
+            except ExceedsCacheLimitError as e:
+                logger.warn(f"{data.url} | {str(e)}", e)
+                return JSONResponse({'error_msg': str(e)}, 507)
+            except Exception as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': str(e)}, 500)
+            # successfully downloaded model
+            return JSONResponse({'model_uid': model_uid}, 201)
+
+        @self._app.post(f"{API_VERSION}/upload")
+        async def upload(request: Request):
+            """
+            Save an uploaded file to cache
+
+            Body Params
+                application/octet-stream
+                file body with model file
+            Return codes
+                201: Success, return UID of model
+                400: File missing from body
+                500: Failed to download model
+            """
+            logger.debug_msg(f"{request.client.host} | {API_VERSION}/upload")
+            # attempt to cache model
+            try:
+                body_bytes = await request.body()
+                model_uid = self._cache_manager.cache_upload_model(body_bytes)
+            except ReservedCacheFullError as e:
+                logger.warn(e)
+                return JSONResponse({'error_msg': str(e)}, 503)
+            except ExceedsCacheLimitError as e:
+                logger.warn(e)
+                return JSONResponse({'error_msg': str(e)}, 507)
+            except Exception as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': str(e)}, 500)
+            # successfully downloaded model
+            return JSONResponse({'model_uid': model_uid}, 201)
+
+        @self._app.get(f"{API_VERSION}/identify")
+        def identify(request: Request, muid: str):
+            """
+            Identify the types of valid serialization types for a given model
+            todo - return status?
+            Request Params
+                muid: UID of cached model to use
+            Return codes
+                200: Success, return list of valid serialization methods
+                400: Missing muid param
+                404: muid is not found
+            """
+            logger.debug_msg(f"{request.client.host} | {API_VERSION}/identify")
+            # ensure muid present
+            if not muid:
+                return JSONResponse({'error_msg': "Missing 'muid' argument"}, 400)
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
+            try:
+                method_names = [m.value[0] for m
+                                in determine_serialization_methods(self._cache_manager.get_model_file_path(muid))]
+                return JSONResponse({"serialized_methods": method_names}, 200)
+            except Exception as e:
+                return JSONResponse({'error_msg': str(e)}, 500)
+
+        @self._app.get(f"{API_VERSION}/scan")
+        def scan(request: Request, muid: str, sm: str):
+            """
+            Identify the types of valid serialization types for a given model
+            todo - return status?
+            URL Params
+                sm: Serialization Method - optional
+            Body Params
+                application/octet-stream
+                file body with model file
+                OR
+                application/json
+                url: URL to download model from
+            Return codes
+                200: Success, return zip file of all resulting scans
+                400: Unsupported header or missing required data
+                404: muid is not found
+            """
+            logger.debug_msg(f"{request.client.host} | {API_VERSION}/scan")
+            # ensure model is available to use
+            if muid not in self._cache_manager.index:
+                return JSONResponse({'error_msg': f"muid '{muid}' not found -- may have been cleared from cache"}, 404)
+            try:
+                # perform actual scan
+                result_file = self._cache_manager.cache_scan(muid, sm)
+                logger.info("Completed scan, returning results")
+                # todo 204 if no data
+                return FileResponse(
+                    path=result_file,
+                    media_type='text/csv',
+                    filename=os.path.basename(result_file))
+            except Exception as e:
+                return JSONResponse({'error_msg': str(e)}, 500)
+
+        @self._app.delete(f"{API_VERSION}/cache")
+        def delete_from_cache(request: Request, muid: str):
+            """
+            Delete model and related files from cache
+
+            Request Params
+                muid: UID of cached model to use
+            Return codes
+                204: Success, model was deleted
+                400: Missing muid param
+                404: muid is not found
+            """
+            logger.debug_msg(f"{request.client.host}  | {API_VERSION}/cache")
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
+            try:
+                self._cache_manager.evict(muid)
+                return Response(status_code=204)
+            except Exception as e:
+                return JSONResponse({'error_msg': str(e)}, 500)
+
+    def run(self):
+        """
+        Launch the FlastAPI application
+        """
+        # no reload so no 2 cache directories
+        uvicorn.run(self._app, host=self._host, port=self._port)
+
+    @property
+    def app(self):
+        return self._app
+
+
+def prod() -> FastAPI:
+    """
+    Create a production instance of the mald cli server.
+    Used with uvicorn for prod deployment
+
+    :return: FlastAPI
+    """
+    # configure logger if env set
+    if os.getenv('LOG_LEVEL'):
+        logger.set_log_level(os.getenv('LOG_LEVEL'))
+
+    # setup cache
+    cache_manager = CacheManager()
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # STARTUP: Enter the cache manager context
+        cache_manager.__enter__()
+        yield
+        # SHUTDOWN: Exit the cache manager context
+        cache_manager.__exit__(None, None, None)
+
+    # configure api
+    server = MaldAPIServer(cache_manager, app=FastAPI(lifespan=lifespan))
+    # return api
+    return server.app
+
+# only load in prod env
+if os.getenv("MALD_ENV") == "production":
+    app = prod()
