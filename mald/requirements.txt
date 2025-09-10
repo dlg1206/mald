@@ -1,8 +1,8 @@
 # download
-aiohttp==3.12.14
+aiohttp==3.12.15
 # api server
-Flask==3.1.1
-flask-cors==6.0.0
-requests==2.32.4
+uvicorn==0.35.0
+fastapi==0.116.1
+requests==2.32.5
 # util
 tqdm==4.67.1

@@ -56,7 +56,7 @@ function ScanModel() {
 
             // response
             appendLog("Scan completed successfully.");
-
+            // todo return will be one object
             setCsvData(data[0].data);
             appendLog(data[0].data.length + " rows parsed from malicious detection result");
             setScanCompleted(true);
@@ -65,7 +65,7 @@ function ScanModel() {
                 if (err.response.status === 400) {
                     appendLog("Serialization method required.");
                 } else if (err.response.status === 500) {
-                    appendLog("Server error occured. Please try a valid model file.");
+                    appendLog("Server error occurred. Please try a valid model file.");
                 } else {
                     appendLog(`Error: ${err.response.status} - ${err.response.data?.message}`);
                 }
@@ -93,7 +93,7 @@ function ScanModel() {
                                 <Form.Group
                                     controlId="formUrl-formFile"
                                 >
-                                    <Form.Label>STEP 1:</Form.Label>
+                                    <Form.Label column={2}>STEP 1:</Form.Label>
                                     <p>Insert the link of an open source model you want to scan.</p>
                                     <Form.Control
                                         type="url"
@@ -109,7 +109,7 @@ function ScanModel() {
                                     <p></p>
                                     <p></p>
                                     <div className="mx-auto" style={{width: '50px'}}><p>- OR -</p></div>
-                                    <Form.Label>Upload a model file.</Form.Label>
+                                    <Form.Label column={2}>Upload a model file.</Form.Label>
                                     <Form.Control
                                         type="file"
                                         //multiple      <--uncomment all if you ant multiple files
@@ -125,7 +125,7 @@ function ScanModel() {
                                 </Form.Group>
                                 <p></p>
                                 <Form.Group controlId="SerializationSelect">
-                                    <Form.Label>STEP 2 (optional):</Form.Label>
+                                    <Form.Label column={2}>STEP 2 (optional):</Form.Label>
                                     <p>Select a serialization method</p>
                                     <Form.Select
                                         value={selectedSerialization}

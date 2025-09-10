@@ -9,7 +9,7 @@ RUN git clone $STRACEPY_GITHUB \
 
 FROM python:3.11-slim AS mald
 LABEL maintainer="Derek Garcia <dgarcia2@hawaii.edu>"
-LABEL version=1.3.2
+LABEL version=1.4.0
 LABEL name="mald"
 ENV TF_CPP_MIN_LOG_LEVEL=2
 ENV PYTHONPATH=/app/mald
@@ -23,8 +23,6 @@ RUN apt update && apt install strace -y && rm -rf /var/lib/apt/lists/*
 COPY --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
 RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy]
 # install dependencies
-ARG GUNICORN_VERSION=23.0.0
-RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary gunicorn==$GUNICORN_VERSION
 COPY requirements.txt /app
 RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt && rm -rf /tmp/pip_cache
 # copy code mald code

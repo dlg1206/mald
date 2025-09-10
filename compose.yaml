@@ -11,8 +11,14 @@ services:
     build: mald
     container_name: mald
     pull_policy: never  # always use local copy
-    entrypoint: gunicorn
-    command: ["-w", "4", "-b", "0.0.0.0:5000", "cli.server:prod()"]
+    entrypoint: "uvicorn server.api:app"
+    command: ["--host", "0.0.0.0", "--port", "5000"]
+    environment:
+      PYTHONUNBUFFERED: 1
+      LOG_LEVEL: INFO
+      MALD_ENV: production
+    ports:
+      - "5000:5000"
 
   # gui
   gui:

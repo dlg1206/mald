@@ -197,15 +197,8 @@ Usage: `docker run --rm -it -p "5000:5000" mald server -H 0.0.0.0`
 - `-p "5000:5000"`: Exposes port 5000 to external API requests to the container
 - `-H 0.0.0.0`: Ensure the API server is listening from ALL addresses
 
-For production, use `gunicorn` instead. By default, `gunicorn==23.0.0` is used, but you can change the version by
-running:
+For production, use `uvicorn` instead. The default `mald` args can be overridden like so:
 
 ```bash
-docker build --build-arg GUNICORN_VERSION=<version> -t mald .
-```
-
-The default `mald` args then can be overridden like so:
-
-```bash
-docker run --rm -it --entrypoint gunicorn -p 5000:8000 mald -w 4 -b 0.0.0.0:8000 'cli.server:prod()'
+docker run --rm -it -e MALD_ENV=production --entrypoint uvicorn -p 5000:5000 mald server.api:app --host 0.0.0.0 --port 5000
 ```
