@@ -1,11 +1,18 @@
 import csv
 import io
+import json
 import os
-from typing import List, Tuple, Dict
+import random
+import string
+import threading
+from enum import Enum
+from typing import List, Tuple, Dict, Any, Generator
 
 import requests
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, stream_with_context
+from flask import Response as FlaskResponse
 from flask_cors import CORS
+from gevent import sleep
 from requests import HTTPError, Response
 from werkzeug.datastructures import FileStorage
 from werkzeug.http import parse_options_header
@@ -30,59 +37,181 @@ HOST = os.getenv('HOST', 'localhost')
 PORT = os.getenv('PORT', 4000)
 
 
-def _load_csv(csv_bytes: bytes) -> List[Dict[str | int, str | int]]:
+class Status(Enum):
+    CREATED = 'created'
+    DOWNLOAD = 'download'
+    UPLOAD = 'upload'
+    IDENTIFY = 'identify'
+    SCAN = 'scan'
+    COMPLETE = 'complete'
+    ERROR = 'error'
+
+
+class Task:
+    url: str
+    file: FileStorage
+    serialization_method: str
+    status: Status
+    result: Dict[str, str | bytes] = None
+    status_code: int = None
+    error_msg: str = None
+
+    def __init__(self, url: str, file: FileStorage, serialization_method: str = None):
+        """
+        Create new task
+
+        :param url: Url to download model from
+        :param file: file to upload
+        """
+        self.url = url
+        self.file = file
+        self.serialization_method = serialization_method
+        self.status = Status.CREATED
+
+    def set_complete(self, result: Dict[str, str | bytes]) -> None:
+        """
+        Mark this tasks as complete
+
+        :param result: result of operation
+        """
+        self.status = Status.COMPLETE
+        self.status_code = 200
+        self.result = result
+
+    def set_error(self, status_code: int, error_msg: str) -> None:
+        """
+        Set the task error
+
+        :param status_code: HTTP status of error
+        :param error_msg: error message
+        """
+        self.status = Status.ERROR
+        self.status_code = status_code
+        self.error_msg = error_msg
+
+
+# map for tracking statuses
+TASK_MAP: Dict[str, Task] = dict()
+
+
+@app.route('/scan/subscribe/<task_id>')
+def subscribe(task_id: str):
     """
-    Load csv bytes into dict
+    Subscribe for updates for the scan task
 
-    :param csv_bytes: CSV bytes to load
-    :return: List of csv rows
+    :param task_id:
     """
-    text_stream = io.StringIO(csv_bytes.decode('utf-8'))
-    reader = csv.DictReader(text_stream)
-    # each csv parsed into a list of rows
-    return [row for row in reader]
+    return FlaskResponse(
+        stream_with_context(event_stream(task_id)),
+        mimetype="text/event-stream",
+        headers={
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive'
+        }
+    )
 
 
-@app.route("/scanner", methods=["POST"])
-def sendrequest():
+@app.route("/scan", methods=["POST"])
+def submit_scan_job():
     # create resource on mald server
     input_url = request.form.get("url")
     file = request.files.get("file")
     # reject if no data provided
     if not (input_url or file):
         return jsonify({"error": "No input provided"}), 400
+    # reject if both provided
+    if input_url and file:
+        return jsonify({"error": "Provide url or file, not both"}), 400
+
+    # Start background thread for the scan
+    task_id = _generate_uid()
+    TASK_MAP[task_id] = Task(input_url, file, request.form.get("serialization"))
+    thread = threading.Thread(target=_scan_task, args=(task_id,))
+    thread.start()
+
+    # Return the task ID for client to subscribe to
+    return jsonify({"taskId": task_id}), 202
+
+
+@app.route("/scan/<task_id>", methods=["GET"])
+def get_task(task_id: str):
+    # ensure task exists
+    task = TASK_MAP.pop(task_id)
+    if not task:
+        return jsonify({'error': "Task ID does not exist"}), 404
+    # return content
+    return jsonify({
+        'status': task.status.value,
+        'scanResult': task.result,
+        'statusCode': task.status_code,
+        'errorMsg': task.error_msg
+    }), 200
+
+
+def event_stream(task_id: str) -> Generator[str, Any, None]:
+    """
+    Generator function to stream Server-Sent Events (SSE) for task status updates.
+
+    :param task_id: Identifier of the task to stream status for.
+    :yield: SSE formatted string containing JSON with the task status.
+    """
+    last_status = None
+    while True:
+        task = TASK_MAP.get(task_id)
+        if not task:
+            # If task not found, optionally yield error or break
+            data = json.dumps({"error": "Task not found"})
+            yield f"data: {data}\n\n"
+            break
+        status = task.status
+        if status != last_status:
+            data = json.dumps({"status": status.value})
+            yield f"data: {data}\n\n"
+            last_status = status
+        if status == Status.COMPLETE:
+            break
+        sleep(1)
+
+
+#
+# Scan methods
+#
+
+def _scan_task(task_id: str) -> None:
+    """
+    Download and scan a model
+
+    :param task_id: Task ID with task details
+    """
+    task = TASK_MAP[task_id]
     muid = None  # model uid
     try:
-        # todo - only accept 1
-        if input_url:
-            muid = download_model(input_url)
-        elif file:
-            muid = upload_model(file)
-    except HTTPError as e:
-        return jsonify({"error": e.response.json().get('error_msg', str(e))}), e.response.status_code
+        if task.url:
+            task.status = Status.DOWNLOAD
+            muid = _download_model(task.url)
+        elif task.file:
+            task.status = Status.UPLOAD
+            muid = _upload_model(task.file)
 
-    # fetch serialization method
-    serialization_method = request.form.get("serialization")
-    if not serialization_method:
-        try:
-            serialization_methods = indentify_serialization_methods(muid)
+        # fetch serialization method
+        if not task.serialization_method:
+            task.status = Status.IDENTIFY
+            serialization_methods = _identify_serialization_methods(muid)
             if not serialization_methods:
-                return jsonify({"error": "Could not determine serialization method"}), 500
+                task.set_error(500, "Could not determine serialization method")
+                return
             # todo user should choose
-            serialization_method = serialization_methods[0]
-        except HTTPError as e:
-            return jsonify({"error": e.response.json().get('error_msg', str(e))}), e.response.status_code
+            task.serialization_method = serialization_methods[0]
 
-    # scan model
-    try:
-        file_name, csv_bytes = scan_model(muid, serialization_method)
-        # todo return 1 object
-        return jsonify([{'file_name': file_name, 'data': _load_csv(csv_bytes)}]), 200
+        # scan model
+        task.status = Status.SCAN
+        file_name, csv_bytes = _scan_model(muid, task.serialization_method)
+        task.set_complete({'file_name': file_name, 'rows': _load_csv(csv_bytes)})
     except HTTPError as e:
-        return jsonify({"error": e.response.json().get('error_msg', str(e))}), e.response.status_code
+        task.set_error(e.response.status_code, e.response.json().get('error_msg', str(e)))
 
 
-def upload_model(file: FileStorage) -> str:
+def _upload_model(file: FileStorage) -> str:
     """
     Upload file to mald server
 
@@ -96,7 +225,7 @@ def upload_model(file: FileStorage) -> str:
         return r.json()['model_uid']
 
 
-def download_model(url: str) -> str:
+def _download_model(url: str) -> str:
     """
     Download model to mald server
 
@@ -110,7 +239,7 @@ def download_model(url: str) -> str:
         return r.json()['model_uid']
 
 
-def indentify_serialization_methods(muid: str) -> List[str]:
+def _identify_serialization_methods(muid: str) -> List[str]:
     """
     Identify serialization method of a model
 
@@ -123,7 +252,7 @@ def indentify_serialization_methods(muid: str) -> List[str]:
         return r.json()['serialized_methods']
 
 
-def scan_model(muid: str, serialization_method: str) -> Tuple[str, bytes]:
+def _scan_model(muid: str, serialization_method: str) -> Tuple[str, bytes]:
     """
     Scan a model
 
@@ -135,6 +264,21 @@ def scan_model(muid: str, serialization_method: str) -> Tuple[str, bytes]:
     with requests.get(f"{MALD_ENDPOINT}/scan", params={'muid': muid, 'sm': serialization_method}) as r:
         r.raise_for_status()
         return _get_download_name(r), r.content
+
+
+#
+# util methods
+#
+
+def _generate_uid(length: int = 5):
+    """
+    Create short uid
+
+    :param length: Length of uid (Default: 5)
+    :return: uid
+    """
+    alphabet = string.ascii_letters + string.digits
+    return ''.join(random.choices(alphabet, k=length)).lower()
 
 
 def _get_download_name(response: Response) -> str:
@@ -149,6 +293,19 @@ def _get_download_name(response: Response) -> str:
         _, params = parse_options_header(value)
         return params.get('filename', 'scan_results.csv')
     return 'scan_results.csv'
+
+
+def _load_csv(csv_bytes: bytes) -> List[Dict[str | int, str | int]]:
+    """
+    Load csv bytes into dict
+
+    :param csv_bytes: CSV bytes to load
+    :return: List of csv rows
+    """
+    text_stream = io.StringIO(csv_bytes.decode('utf-8'))
+    reader = csv.DictReader(text_stream)
+    # each csv parsed into a list of rows
+    return [row for row in reader]
 
 
 if __name__ == '__main__':

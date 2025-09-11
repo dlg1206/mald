@@ -42,7 +42,7 @@ class MaldAPIServer:
         """
         self._cache_manager = cache_manager
         # flask setup
-        self._app = app or FastAPI()    # init app if not provided
+        self._app = app or FastAPI()  # init app if not provided
         # flask config
         self._host = host
         self._port = port
@@ -60,23 +60,31 @@ class MaldAPIServer:
         async def download(request: Request, data: DownloadRequest):
             """
             Download model from a URL
-            todo - return status?
 
-            Body Params
-                application/json
-                url: URL to download model from
-            Return codes
-                201: Success, return UID of model
-                400: URL missing from body
-                500: Failed to download model
+            :param request: HTTP request
+            :param data: DTO with url to download
+            :returns:
+                200: Success - model already in cache, return UID of model
+                201: Success - downloaded model, return UID of model
+                400: Url missing from body
+                503: There is no space in the cache at the moment, try again later
+                507: The file is too big to upload
+                500: Generic failure during upload
             """
             logger.debug_msg(f"{request.client.host} | {API_VERSION}/download")
             # ensure url is there
             if not (data and data.url):
                 return JSONResponse({'error_msg': "'url' not found in request body"}, 400)
-            # attempt to download model
             try:
+                # check if model in cache
+                model_uid = self._cache_manager.contains(data.url)
+                if model_uid:
+                    logger.info("Using cached model")
+                    return JSONResponse({'model_uid': model_uid}, 200)
+                # cache miss, download model
+                logger.info("Cache miss - downloading model")
                 model_uid = await self._cache_manager.cache_download_model(data.url)
+                return JSONResponse({'model_uid': model_uid}, 201)
             except ReservedCacheFullError as e:
                 logger.warn(f"{data.url} | {str(e)}", e)
                 return JSONResponse({'error_msg': str(e)}, 503)
@@ -86,27 +94,34 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
-            # successfully downloaded model
-            return JSONResponse({'model_uid': model_uid}, 201)
 
         @self._app.post(f"{API_VERSION}/upload")
         async def upload(request: Request):
             """
             Save an uploaded file to cache
 
-            Body Params
-                application/octet-stream
-                file body with model file
-            Return codes
-                201: Success, return UID of model
+            :param request: HTTP request
+            :return:
+                200: Success - model already in cache
+                201: Success -- file uploaded, return UID of model
                 400: File missing from body
-                500: Failed to download model
+                503: There is no space in the cache at the moment, try again later
+                507: The file is too big to upload
+                500: Generic failure during upload
             """
             logger.debug_msg(f"{request.client.host} | {API_VERSION}/upload")
             # attempt to cache model
             try:
                 body_bytes = await request.body()
+                # check if model in cache
+                model_uid = self._cache_manager.contains(body_bytes)
+                if model_uid:
+                    logger.info("Using cached model")
+                    return JSONResponse({'model_uid': model_uid}, 200)
+                # cache miss, upload file
+                logger.info("Cache miss - uploading model")
                 model_uid = self._cache_manager.cache_upload_model(body_bytes)
+                return JSONResponse({'model_uid': model_uid}, 201)
             except ReservedCacheFullError as e:
                 logger.warn(e)
                 return JSONResponse({'error_msg': str(e)}, 503)
@@ -116,17 +131,15 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
-            # successfully downloaded model
-            return JSONResponse({'model_uid': model_uid}, 201)
 
         @self._app.get(f"{API_VERSION}/identify")
         def identify(request: Request, muid: str):
             """
-            Identify the types of valid serialization types for a given model
-            todo - return status?
-            Request Params
-                muid: UID of cached model to use
-            Return codes
+            Brute force identify which serialization method was used for the model
+
+            :param request: HTTP request
+            :param muid: ID of model to attempt to identify
+            :return:
                 200: Success, return list of valid serialization methods
                 400: Missing muid param
                 404: muid is not found
@@ -148,20 +161,15 @@ class MaldAPIServer:
         @self._app.get(f"{API_VERSION}/scan")
         def scan(request: Request, muid: str, sm: str):
             """
-            Identify the types of valid serialization types for a given model
-            todo - return status?
-            URL Params
-                sm: Serialization Method - optional
-            Body Params
-                application/octet-stream
-                file body with model file
-                OR
-                application/json
-                url: URL to download model from
-            Return codes
+
+
+            :param request: HTTP request
+            :param muid: ID of model to scan
+            :param sm: Serialization method to attempt to serialize with
+            :return:
                 200: Success, return zip file of all resulting scans
-                400: Unsupported header or missing required data
                 404: muid is not found
+                500: error when scanning
             """
             logger.debug_msg(f"{request.client.host} | {API_VERSION}/scan")
             # ensure model is available to use
@@ -184,12 +192,12 @@ class MaldAPIServer:
             """
             Delete model and related files from cache
 
-            Request Params
-                muid: UID of cached model to use
-            Return codes
+            :param request: HTTP request
+            :param muid: ID of model to delete
+            :return:
                 204: Success, model was deleted
-                400: Missing muid param
                 404: muid is not found
+                500: error when deleting
             """
             logger.debug_msg(f"{request.client.host}  | {API_VERSION}/cache")
             # check muid available
@@ -218,7 +226,7 @@ def prod() -> FastAPI:
     Create a production instance of the mald cli server.
     Used with uvicorn for prod deployment
 
-    :return: FlastAPI
+    :return: FastAPI
     """
     # configure logger if env set
     if os.getenv('LOG_LEVEL'):
@@ -226,6 +234,7 @@ def prod() -> FastAPI:
 
     # setup cache
     cache_manager = CacheManager()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # STARTUP: Enter the cache manager context
@@ -238,6 +247,7 @@ def prod() -> FastAPI:
     server = MaldAPIServer(cache_manager, app=FastAPI(lifespan=lifespan))
     # return api
     return server.app
+
 
 # only load in prod env
 if os.getenv("MALD_ENV") == "production":
