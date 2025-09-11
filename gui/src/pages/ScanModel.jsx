@@ -2,10 +2,54 @@ import {useState} from 'react';
 import {Button, Card, Col, Container, Form, Row} from 'react-bootstrap';
 import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput';
-//import { parseCsv } from '../utils/parseCsv';
 import axios from 'axios';
 
-//import Papa from 'papaparse';
+
+/**
+ * Monitor the scan status and update the log accordingly
+ *
+ * @param {string} taskID ID of task to subscribe to
+ * @param {function(string): void} appendLogCallback Logging callback method
+ * @returns {Promise<void>}
+ */
+async function monitorScan(taskID, appendLogCallback) {
+    return new Promise((resolve, reject) => {
+        const eventSource = new EventSource(`/scan/subscribe/${taskID}`);
+        // receive update
+        eventSource.onmessage = (event) => {
+            const message = JSON.parse(event.data);
+            const status = message.status;
+            switch (status) {
+                case 'download':
+                    appendLogCallback("Downloading model. . .");
+                    break;
+                case 'upload':
+                    appendLogCallback("Uploading model. . .");
+                    break;
+                case 'identify':
+                    appendLogCallback("Identifying model. . .");
+                    break;
+                case 'scan':
+                    appendLogCallback("Scanning model. . .");
+                    break;
+                case 'complete':
+                case 'error':
+                    // done
+                    resolve(status);
+                    eventSource.close();
+                    break;
+            }
+        };
+
+        // error
+        eventSource.onerror = (e) => {
+            console.error("SSE connection error");
+            eventSource.close();
+            reject(new Error(e))
+        };
+
+    });
+}
 
 function ScanModel() {
     const [url, setUrl] = useState('');
@@ -32,48 +76,50 @@ function ScanModel() {
         // Show alert if not all required part are filled in
         if (!url && file.length === 0) {
             alert("Form Incomplete: \n\n- Please provide either a URL or upload a file.\n");
+            setLoading(false);
             return; // Cancel form submit
         }
-
+        // queue task
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("url", url);
+        formData.append("serialization", selectedSerialization);
+        appendLog("Initializing scan. . .")
         try {
-            const formData = new FormData();
-            //console.log(formData);
-            //console.log(e);
-            if (url) {
-                appendLog("Reading url : " + url);  // adds message to log
-                formData.append("url", url);
-            } else {
-                appendLog("Reading files...");
-                formData.append("file", file);
-            }
-            formData.append("serialization", selectedSerialization);
-            appendLog("Scanning model...");  // adds message to log
-            const {data} = await axios.post('/scanner', formData, {
+            const {data} = await axios.post('/scan', formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 }
             });
 
-            // response
-            appendLog("Scan completed successfully.");
-            // todo return will be one object
-            setCsvData(data[0].data);
-            appendLog(data[0].data.length + " rows parsed from malicious detection result");
-            setScanCompleted(true);
-        } catch (err) {
-            if (err.response) {
-                if (err.response.status === 400) {
-                    appendLog("Serialization method required.");
-                } else if (err.response.status === 500) {
-                    appendLog("Server error occurred. Please try a valid model file.");
-                } else {
-                    appendLog(`Error: ${err.response.status} - ${err.response.data?.message}`);
-                }
-            } else if (err.request) {
-                appendLog("No response from backend");
-            } else {
-                appendLog(`Error: ${err.message}`);
+            // wait for task to finish
+            await monitorScan(data.taskId, appendLog)
+
+            const res = await axios.get(`/scan/${data.taskId}`);
+
+            // log error
+            if (res.data.status === 'error') {
+                console.error({
+                    'statusCode': res.data.statusCode,
+                    'errorMsg': res.data.errorMsg
+                })
+                appendLog(`Error: ${res.data.errorMsg}`)
+                return;
             }
+            // guard against early returns
+            if (res.data.status !== 'complete') {
+                appendLog(`Error: early exit at stage '${res.data.status}'`);
+                return
+            }
+
+            // was successful
+            appendLog("Scan completed successfully.");
+            setCsvData(res.data.scanResult.rows);
+            appendLog(res.data.scanResult.rows.length + " rows parsed from malicious detection result");
+            setScanCompleted(true);
+
+        } catch (e) {
+            console.error(e);
             setResponse({error: 'Error reaching backend'});
         } finally {
             setLoading(false);              // Stop loading state

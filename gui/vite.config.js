@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => ({
     // configure to point to localhost if not prod
     server: {
         proxy: mode !== 'production' ? {
-            '/scanner': 'http://localhost:4000',
+            '/scan': 'http://localhost:4000',
         } : undefined,
     },
 }))
