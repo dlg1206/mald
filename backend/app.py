@@ -7,6 +7,7 @@ import string
 import threading
 from enum import Enum
 from typing import List, Tuple, Dict, Any, Generator
+from io import BytesIO
 
 import requests
 from flask import Flask, request, jsonify, stream_with_context
@@ -220,9 +221,15 @@ def _upload_model(file: FileStorage) -> str:
     :return: UID of model uploaded
     """
     headers = {"Content-Type": "application/octet-stream"}
-    with requests.post(f"{MALD_ENDPOINT}/upload", headers=headers, data=file.stream) as r:
+    file_bytes = file.stream.read()  # read all bytes
+
+    buffer = BytesIO(file_bytes)  # create a new BytesIO stream
+
+    headers = {"Content-Type": "application/octet-stream"}
+    with requests.post(f"{MALD_ENDPOINT}/upload", headers=headers, data=buffer) as r:
         r.raise_for_status()
         return r.json()['model_uid']
+
 
 
 def _download_model(url: str) -> str:

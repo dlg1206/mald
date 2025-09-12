@@ -157,6 +157,7 @@ class StraceCommand:
         args = self._prefix_args + [string_loader]
         tim = Timer()
         logger.debug_msg(f"{model_file_path} | Executing strace")
+        logger.debug_msg(f"{model_file_path} | strace command | {' '.join(args)}")
         result = subprocess.run(args, stderr=subprocess.PIPE)
         logger.debug_msg(f"{model_file_path} | Executed strace in {tim.format_time()}")
         # todo - ignore for now - failure doesn't always mean no unsafe exe?

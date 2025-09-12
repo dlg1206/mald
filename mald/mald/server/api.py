@@ -10,7 +10,7 @@ from server.cache import CacheManager
 from server.cache import ReservedCacheFullError, ExceedsCacheLimitError
 from server.dto import DownloadRequest
 from util.logger import logger
-from util.model import determine_serialization_methods
+from util.model import determine_serialization_methods, UnknownSerializationMethodError
 
 """
 File: api.py
@@ -112,7 +112,11 @@ class MaldAPIServer:
             logger.debug_msg(f"{request.client.host} | {API_VERSION}/upload")
             # attempt to cache model
             try:
-                body_bytes = await request.body()
+                # load model
+                body_chunks = []
+                async for chunk in request.stream():
+                    body_chunks.append(chunk)
+                body_bytes = b''.join(body_chunks)
                 # check if model in cache
                 model_uid = self._cache_manager.contains(body_bytes)
                 if model_uid:
@@ -155,7 +159,11 @@ class MaldAPIServer:
                 method_names = [m.value[0] for m
                                 in determine_serialization_methods(self._cache_manager.get_model_file_path(muid))]
                 return JSONResponse({"serialized_methods": method_names}, 200)
+            except UnknownSerializationMethodError as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': 'Failed to determine serialization method'}, 500)
             except Exception as e:
+                logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
 
         @self._app.get(f"{API_VERSION}/scan")

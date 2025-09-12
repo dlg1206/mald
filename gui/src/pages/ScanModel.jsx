@@ -139,7 +139,7 @@ function ScanModel() {
                                 <Form.Group
                                     controlId="formUrl-formFile"
                                 >
-                                    <Form.Label column={2}>STEP 1:</Form.Label>
+                                    <Form.Label column={"sm"}>STEP 1:</Form.Label>
                                     <p>Insert the link of an open source model you want to scan.</p>
                                     <Form.Control
                                         type="url"
@@ -155,7 +155,7 @@ function ScanModel() {
                                     <p></p>
                                     <p></p>
                                     <div className="mx-auto" style={{width: '50px'}}><p>- OR -</p></div>
-                                    <Form.Label column={2}>Upload a model file.</Form.Label>
+                                    <Form.Label column={"sm"}>Upload a model file.</Form.Label>
                                     <Form.Control
                                         type="file"
                                         //multiple      <--uncomment all if you ant multiple files
@@ -171,7 +171,7 @@ function ScanModel() {
                                 </Form.Group>
                                 <p></p>
                                 <Form.Group controlId="SerializationSelect">
-                                    <Form.Label column={2}>STEP 2 (optional):</Form.Label>
+                                    <Form.Label column={"sm"}>STEP 2 (optional):</Form.Label>
                                     <p>Select a serialization method</p>
                                     <Form.Select
                                         value={selectedSerialization}
