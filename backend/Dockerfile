@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir gunicorn==$GUNICORN_VERSION
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # copy code
-COPY app.py .
+COPY app.py timer.py /app/
 # non-root user
 RUN adduser -D -H mald-backend
 USER mald-backend

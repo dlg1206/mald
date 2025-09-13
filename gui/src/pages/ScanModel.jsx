@@ -20,19 +20,30 @@ async function monitorScan(taskID, appendLogCallback) {
             const message = JSON.parse(event.data);
             const status = message.status;
             switch (status) {
-                case 'download':
+                case 'download_pre':
                     appendLogCallback("Downloading model. . .");
                     break;
-                case 'upload':
+                case 'download_post':
+                    appendLogCallback(`Downloaded model in ${message.duration}s`);
+                    break;
+                case 'upload_pre':
                     appendLogCallback("Uploading model. . .");
                     break;
-                case 'identify':
+                case 'upload_post':
+                    appendLogCallback(`Uploaded model in ${message.duration}s`);
+                    break;
+                case 'identify_pre':
                     appendLogCallback("Identifying model. . .");
+                    break;
+                case 'identify_post':
+                    appendLogCallback(`Identified model in ${message.duration}s as '${message.sm}'`);
                     break;
                 case 'scan':
                     appendLogCallback("Scanning model. . .");
                     break;
                 case 'complete':
+                    appendLogCallback(`Scan completed in ${message.duration}s`);
+                    break;
                 case 'error':
                     // done
                     resolve(status);
@@ -84,7 +95,6 @@ function ScanModel() {
         formData.append("file", file);
         formData.append("url", url);
         formData.append("serialization", selectedSerialization);
-        appendLog("Initializing scan. . .")
         try {
             const {data} = await axios.post('/scan', formData, {
                 headers: {
@@ -113,7 +123,6 @@ function ScanModel() {
             }
 
             // was successful
-            appendLog("Scan completed successfully.");
             setCsvData(res.data.scanResult.rows);
             appendLog(res.data.scanResult.rows.length + " rows parsed from malicious detection result");
             setScanCompleted(true);

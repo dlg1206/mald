@@ -18,6 +18,8 @@ from requests import HTTPError, Response
 from werkzeug.datastructures import FileStorage
 from werkzeug.http import parse_options_header
 
+from timer import Timer
+
 """
 File: app.py
 Description: Backend server to proxy requests to mald container in case it goes down
@@ -40,9 +42,12 @@ PORT = os.getenv('PORT', 4000)
 
 class Status(Enum):
     CREATED = 'created'
-    DOWNLOAD = 'download'
-    UPLOAD = 'upload'
-    IDENTIFY = 'identify'
+    DOWNLOAD_PRE = 'download_pre'
+    DOWNLOAD_POST = 'download_post'
+    UPLOAD_PRE = 'upload_pre'
+    UPLOAD_POST = 'upload_post'
+    IDENTIFY_PRE = 'identify_pre'
+    IDENTIFY_POST = 'identify_post'
     SCAN = 'scan'
     COMPLETE = 'complete'
     ERROR = 'error'
@@ -53,6 +58,7 @@ class Task:
     file: FileStorage
     serialization_method: str
     status: Status
+    duration: str = None
     result: Dict[str, str | bytes] = None
     status_code: int = None
     error_msg: str = None
@@ -68,6 +74,25 @@ class Task:
         self.file = file
         self.serialization_method = serialization_method
         self.status = Status.CREATED
+        self._timer = Timer(False)
+        
+    def start_stage(self, status: Status) -> None:
+        """
+        Start a stage
+
+        :param status: Status to set
+        """
+        self._timer.start()
+        self.status = status
+
+    def end_stage(self, status: Status) -> None:
+        """
+        End a stage
+
+        :param status: Status to set
+        """
+        self.duration = self._timer.format_time()
+        self.status = status
 
     def set_complete(self, result: Dict[str, str | bytes]) -> None:
         """
@@ -75,9 +100,10 @@ class Task:
 
         :param result: result of operation
         """
-        self.status = Status.COMPLETE
+        self.duration = self._timer.format_time()
         self.status_code = 200
         self.result = result
+        self.status = Status.COMPLETE
 
     def set_error(self, status_code: int, error_msg: str) -> None:
         """
@@ -166,7 +192,7 @@ def event_stream(task_id: str) -> Generator[str, Any, None]:
             break
         status = task.status
         if status != last_status:
-            data = json.dumps({"status": status.value})
+            data = json.dumps({"status": status.value, "duration": task.duration, "sm": task.serialization_method})
             yield f"data: {data}\n\n"
             last_status = status
         if status == Status.COMPLETE:
@@ -188,19 +214,22 @@ def _scan_task(task_id: str) -> None:
     muid = None  # model uid
     try:
         if task.url:
-            task.status = Status.DOWNLOAD
+            task.start_stage(Status.DOWNLOAD_PRE)
             muid = _download_model(task.url)
+            task.end_stage(Status.DOWNLOAD_POST)
         elif task.file:
-            task.status = Status.UPLOAD
+            task.start_stage(Status.UPLOAD_PRE)
             muid = _upload_model(task.file)
+            task.end_stage(Status.UPLOAD_POST)
 
         # fetch serialization method
         if not task.serialization_method:
-            task.status = Status.IDENTIFY
+            task.start_stage(Status.IDENTIFY_PRE)
             task.serialization_method = _identify_serialization_method(muid)
+            task.end_stage(Status.IDENTIFY_POST)
 
         # scan model
-        task.status = Status.SCAN
+        task.start_stage(Status.SCAN)
         file_name, csv_bytes = _scan_model(muid, task.serialization_method)
         task.set_complete({'file_name': file_name, 'rows': _load_csv(csv_bytes)})
     except HTTPError as e:
