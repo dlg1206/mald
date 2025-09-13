@@ -5,3 +5,4 @@ tensorflow==2.16.1
 torch==2.2.2
 onnx==1.16.0
 dill==0.4.0
+safetensors==0.6.2

@@ -1,7 +1,11 @@
 import os
-from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import struct
 from enum import Enum
-from typing import List
+from tempfile import TemporaryDirectory
+from typing import BinaryIO
+from zipfile import ZipFile
 
 import aiohttp
 from tqdm import tqdm
@@ -17,6 +21,12 @@ Description: Util methods for working with model binaries
 """
 
 CHUNK_SIZE = 1024 * 1024  # 1 MB chunk
+NUMPY_MAGIC = b'\x93NUMPY'
+H5_MAGIC = b'\x89HDF'
+ZIP_MAGIC = b'PK\x03\x04'  # pytorch same as zip
+PICKLE_MAGIC = b'\x80'
+DILL_SIG = b'dill._dill\x94\x8c'
+JOBLIB_SIG = "joblib"
 
 
 class UnknownSerializationMethodError(ValueError):
@@ -28,139 +38,20 @@ class UnknownSerializationMethodError(ValueError):
         super().__init__(f"'{model_file_path}' uses an unsupported model serialization method")
 
 
-#
-# TESTING METHODS
-#
-"""
-Testing methods rely on attempting to load the model, which could be a problem if the model is malicious
-Be sure to use this in an ISOLATED environment ie container or vm to be safe
-"""
-
-
-def test_load_method(model_file_path: str, serialization_method: "SerializationMethod") -> bool:
-    """
-    Determine the file is serialized using the given serialization method
-
-    :param model_file_path: Path to model to attempt to determine the serialization model of
-    :param serialization_method: Serialization method to attempt to use
-    :return: True if serialized, false otherwise
-    """
-    timer = Timer()
-    try:
-        logger.debug_msg(f"Testing {serialization_method.value[0]} | {model_file_path}")
-        serialization_method.value[1](model_file_path)
-        logger.debug_msg(f"{serialization_method.value[0]} successful in {timer.format_time()} | {model_file_path}")
-        return True
-    except Exception as e:
-        logger.debug_msg(f"{serialization_method.value[0]} failed in {timer.format_time()} | {e}")
-        return False
-
-
-"""
-ADDING ADDITIONAL SERIALIZATION METHODS
-=====
-1. Create a new enum in the `SerializationMethod` class with its simple name
-2. Add the method's serialization method
-    - If additional loading steps are required, create a separate loading method like above
-3. Add the method's serialization method as a one-liner string with the model file as 'model_file_path'
-    - actual path will be provided when used
-"""
-
-
-def _load_tensorflow(model_file_path: str) -> None:
-    """
-    Load a tensorflow file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import tensorflow as tf
-    tf.keras.models.load_model(model_file_path)
-
-
-def _load_numpy(model_file_path: str) -> None:
-    """
-    Load a numpy file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import numpy as np
-    np.load(model_file_path)
-
-
-def _load_onnx(model_file_path: str) -> None:
-    """
-    Load an onnx file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import onnx
-    onnx.load(model_file_path)
-
-
-def _load_torchscript(model_file_path: str) -> None:
-    """
-    Load a torch script file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import torch
-    torch.jit.load(model_file_path)
-
-
-def _load_joblib(model_file_path: str) -> None:
-    """
-    Load a joblib file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import joblib
-    joblib.load(model_file_path)
-
-
-def _load_dill(model_file_path: str) -> None:
-    """
-    Load a dill file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import dill
-    dill.load(model_file_path)
-
-
-def _load_pickle(model_file_path: str) -> None:
-    """
-    Load a pickle file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import pickle
-    with open(model_file_path, 'rb') as f:
-        pickle.load(f)
-
-
-def _load_torch(model_file_path: str) -> None:
-    """
-    Load a torch file
-
-    :param model_file_path: Path to model to attempt to load
-    """
-    import torch
-    torch.load(model_file_path, map_location=torch.device('cpu'))
-
-
 class SerializationMethod(Enum):
     """
     Supported model serialization methods
     serialization method name, load method, load method as fstring
     """
-    TENSORFLOW = "tensorflow", _load_tensorflow, 'import tensorflow; tensorflow.keras.models.load_model("{model_file_path}")'
-    NUMPY = "numpy", _load_numpy, 'import numpy; numpy.load("{model_file_path}")'
-    ONNX = "onnx", _load_onnx, 'import onnx; onnx.load("{model_file_path}")'
-    TORCHSCRIPT = "torchscript", _load_torchscript, 'import torch; torch.jit.load("{model_file_path}")'
-    JOBLIB = "joblib", _load_joblib, 'import joblib; joblib.load("{model_file_path}")'
-    DILL = "dill", _load_dill, 'import dill; dill.load("{model_file_path}")'
-    PICKLE = "pickle", _load_pickle, 'import pickle; f=open("{model_file_path}, "rb"); pickle.load(f); f.close();'
-    TORCH = "torch", _load_torch, 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
+    TENSORFLOW = "tensorflow", 'from tensorflow import keras; keras.models.load_model("{model_file_path}")'
+    NUMPY = "numpy", 'import numpy; numpy.load("{model_file_path}")'
+    ONNX = "onnx", 'import onnx; onnx.load("{model_file_path}")'
+    TORCHSCRIPT = "torchscript", 'from torch import jit; jit.load("{model_file_path}")'
+    JOBLIB = "joblib", 'import joblib; joblib.load("{model_file_path}")'
+    DILL = "dill", 'import dill; dill.load("{model_file_path}")'
+    PICKLE = "pickle", 'import pickle; f=open("{model_file_path}, "rb"); pickle.load(f); f.close();'
+    TORCH = "torch", 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
+    SAFETENSORS = "safetensors", 'from safetensors.torch import load_file; load_file("{model_file_path}")'
 
     @classmethod
     def create(cls, serialization_method: str):
@@ -177,7 +68,157 @@ class SerializationMethod(Enum):
             f"Invalid SerializationMethod: '{serialization_method}'. Valid options are: {', '.join(e.value[0] for e in cls)}")
 
 
-def determine_serialization_methods(model_file_path: str) -> List[SerializationMethod]:
+def _peek_bytes(file: BinaryIO, n_bytes: int) -> bytes:
+    """
+    Peek the N bytes from a point in a given file
+
+    :param file: File to peek
+    :param n_bytes: Number of bytes to peek
+    :return: Peeked bytes
+    """
+    pos = file.tell()
+    peek_bytes = file.read(n_bytes)
+    file.seek(pos)
+    return peek_bytes
+
+
+def _file_contains_sequence(file: BinaryIO, sequence: bytes) -> bool:
+    chunk_size = 4096  # read in chunks to handle large files
+    seq_len = len(sequence)
+    pos = file.tell()
+    buffer = b''
+    while True:
+        chunk = file.read(chunk_size)
+        if not chunk:
+            break
+        buffer += chunk
+        if sequence in buffer:
+            file.seek(pos)
+            return True
+        # keep only last (seq_len-1) bytes in buffer in case sequence spans chunks
+        buffer = buffer[-(seq_len - 1):]
+    file.seek(pos)
+    return False
+
+
+def _test_safe_tensors(file: BinaryIO) -> bool:
+    """
+    Attempt to validate safe tensors
+
+    :param file: File to attempt to load
+    :return: true if success, false otherwise
+    """
+    pos = file.tell()
+    try:
+        # Read the first 8 bytes
+        header = file.read(8)
+        if len(header) != 8:
+            return False
+
+        # Unpack the 64-bit unsigned integer
+        (n,) = struct.unpack('<Q', header)
+
+        # Read the next `n` bytes
+        json_bytes = file.read(n)
+        if len(json_bytes) != n:
+            return False
+
+        # Try to parse the JSON
+        json.loads(json_bytes.decode('utf-8'))
+        return True
+
+    except Exception as e:
+        return False
+    finally:
+        # reset
+        file.seek(pos)
+
+
+def _test_is_torchscript(model_dir: str) -> bool:
+    """
+    Check if this model is torchscript
+
+    :param model_dir: Directory with model files
+    :return: True if torchscript, false otherwise
+    """
+
+    # Check if "code/__torch__" exists
+    for root, _, files in os.walk(model_dir):
+        for fname in files:
+            file_path = os.path.join(root, fname)
+            # check if 'constants.pkl' exists
+            if os.path.isfile(file_path) and fname == "constants.pkl":
+                return True
+            # Check if __torch__ dir exists inside this directory
+            if fname == "__torch__":
+                return True
+
+    return False
+
+
+def _test_is_pytorch_numpy(model_dir: str) -> bool:
+    """
+    Check if this model is torchscript numpy
+
+    :param model_dir: Directory with model files
+    :return: True if find numpy file, false otherwise
+    """
+    magic_len = len(NUMPY_MAGIC)
+    for root, _, files in os.walk(model_dir):
+        for fname in files:
+            file_path = os.path.join(root, fname)
+            try:
+                # test file
+                with open(file_path, 'rb') as f:
+                    header = f.read(magic_len)
+                    if header == NUMPY_MAGIC:
+                        return True
+            except Exception:
+                # Ignore unreadable files
+                pass
+    # no hits
+    return False
+
+
+def _test_zip_header(model_file_path: str) -> SerializationMethod:
+    """
+    Extract model zip and test for serialization methods
+
+    :param model_file_path: Original model file path
+    :return: serialization method
+    """
+    with TemporaryDirectory() as temp_dir:
+        with ZipFile(model_file_path, 'r') as zip_ref:
+            zip_ref.extractall(temp_dir)
+
+        # test for torchscript
+        if _test_is_torchscript(temp_dir):
+            return SerializationMethod.TORCHSCRIPT
+
+        # test for numpy
+        if _test_is_pytorch_numpy(temp_dir):
+            return SerializationMethod.NUMPY
+
+    # default is torch
+    return SerializationMethod.TORCH
+
+
+def _test_load_onnx(model_file_path: str) -> bool:
+    """
+    Load an onnx file
+
+    :param model_file_path: Path to model to attempt to load
+    :param True if success, false otherwise
+    """
+    try:
+        import onnx
+        onnx.load(model_file_path)
+        return True
+    except Exception as e:
+        return False
+
+
+def determine_serialization_method(model_file_path: str) -> SerializationMethod:
     """
     Determine the serialization methods of the given file
     todo - false positive serialization methods?
@@ -190,23 +231,44 @@ def determine_serialization_methods(model_file_path: str) -> List[SerializationM
     # ensure file exists
     if not os.path.exists(model_file_path):
         raise FileNotFoundError(model_file_path)
-    timer = Timer()
     logger.info(f"Determining serialization method")
-    logger.debug_msg(f"Testing {len(list(SerializationMethod))} different serialization methods")
-    valid_methods = []
-    with ThreadPoolExecutor(max_workers=os.cpu_count()) as exe:
-        # test each serialization with the given file
-        # futures is dict that maps future to input method enum
-        futures = {exe.submit(test_load_method, model_file_path, method): method for method in SerializationMethod}
-        # add if hit
-        for future in futures:
-            if future.result():
-                valid_methods.append(futures[future])
-    logger.debug_msg(
-        f"Tested {len(list(SerializationMethod))} different serialization methods in {timer.format_time()}")
-    if valid_methods:
-        return valid_methods
-    # no matching serialization methods
+
+    # check magic bytes as described by the 'A Large-Scale Exploit Instrumentation Study of
+    # AI/ML Supply Chain Attacks in Hugging Face Models' paper
+    with open(model_file_path, 'rb') as f:
+        # check if numpy
+        if _peek_bytes(f, 6).startswith(NUMPY_MAGIC):
+            return SerializationMethod.NUMPY
+
+        # check if H5/HDF
+        start_bytes = _peek_bytes(f, 4)
+        if start_bytes.startswith(H5_MAGIC):
+            return SerializationMethod.TENSORFLOW
+
+        # check if torchscript or numpy
+        if start_bytes.startswith(ZIP_MAGIC):
+            return _test_zip_header(model_file_path)
+
+        # check if safe tensors
+        if _test_safe_tensors(f):
+            return SerializationMethod.SAFETENSORS
+
+        # check if pickle
+        if _peek_bytes(f, 1).startswith(PICKLE_MAGIC):
+            # check if dill
+            if _file_contains_sequence(f, DILL_SIG):
+                return SerializationMethod.DILL
+            # check if joblib
+            if _file_contains_sequence(f, JOBLIB_SIG.encode('utf-8')):
+                return SerializationMethod.JOBLIB
+            # else default to pickle
+            return SerializationMethod.PICKLE
+
+    # check if onnx - not in paper
+    if _test_load_onnx(model_file_path):
+        return SerializationMethod.ONNX
+
+    # unable to ID
     raise UnknownSerializationMethodError(model_file_path)
 
 

@@ -259,7 +259,7 @@ class CacheManager:
             strace_dump_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-dump')
             if not (use_cache and os.path.exists(strace_dump_path)):
                 method = SerializationMethod.create(serialization_method)
-                string_loader = method.value[2].format(model_file_path=self.get_model_file_path(model_uid))
+                string_loader = method.value[1].format(model_file_path=self.get_model_file_path(model_uid))
                 StraceCommand(strace_dump_path).execute(self.get_model_file_path(model_uid), string_loader)
             else:
                 logger.debug_msg(f"Using cached strace dump '{strace_dump_path}'")

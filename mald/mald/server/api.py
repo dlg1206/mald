@@ -10,7 +10,7 @@ from server.cache import CacheManager
 from server.cache import ReservedCacheFullError, ExceedsCacheLimitError
 from server.dto import DownloadRequest
 from util.logger import logger
-from util.model import determine_serialization_methods, UnknownSerializationMethodError
+from util.model import determine_serialization_method, UnknownSerializationMethodError
 
 """
 File: api.py
@@ -144,7 +144,7 @@ class MaldAPIServer:
             :param request: HTTP request
             :param muid: ID of model to attempt to identify
             :return:
-                200: Success, return list of valid serialization methods
+                200: Success, return valid serialization method
                 400: Missing muid param
                 404: muid is not found
             """
@@ -156,9 +156,9 @@ class MaldAPIServer:
             if muid not in self._cache_manager.index:
                 return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
             try:
-                method_names = [m.value[0] for m
-                                in determine_serialization_methods(self._cache_manager.get_model_file_path(muid))]
-                return JSONResponse({"serialized_methods": method_names}, 200)
+                serialization_method = determine_serialization_method(self._cache_manager.get_model_file_path(muid))
+                logger.info(f"Determined muid '{muid}' as {serialization_method.value[0]}")
+                return JSONResponse({"serialized_method": serialization_method.value[0]}, 200)
             except UnknownSerializationMethodError as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': 'Failed to determine serialization method'}, 500)

@@ -197,12 +197,7 @@ def _scan_task(task_id: str) -> None:
         # fetch serialization method
         if not task.serialization_method:
             task.status = Status.IDENTIFY
-            serialization_methods = _identify_serialization_methods(muid)
-            if not serialization_methods:
-                task.set_error(500, "Could not determine serialization method")
-                return
-            # todo user should choose
-            task.serialization_method = serialization_methods[0]
+            task.serialization_method = _identify_serialization_method(muid)
 
         # scan model
         task.status = Status.SCAN
@@ -246,17 +241,17 @@ def _download_model(url: str) -> str:
         return r.json()['model_uid']
 
 
-def _identify_serialization_methods(muid: str) -> List[str]:
+def _identify_serialization_method(muid: str) -> str:
     """
     Identify serialization method of a model
 
     :param muid: Model ID to attempt to get the serialization method of
     :raises: HTTPError if fail to ID
-    :return: List of serialization methods
+    :return: serialization method
     """
     with requests.get(f"{MALD_ENDPOINT}/identify", params={'muid': muid}) as r:
         r.raise_for_status()
-        return r.json()['serialized_methods']
+        return r.json()['serialized_method']
 
 
 def _scan_model(muid: str, serialization_method: str) -> Tuple[str, bytes]:

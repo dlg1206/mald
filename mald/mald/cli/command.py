@@ -1,11 +1,12 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
-from cli.server import CacheManager, MaldAPIServer
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
+from server.api import MaldAPIServer
+from server.cache import CacheManager
 from util.logger import logger
-from util.model import SerializationMethod, determine_serialization_methods, UnknownSerializationMethodError
+from util.model import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
 
 """
 File: command.py
@@ -55,8 +56,8 @@ def identify(model_file_path: str) -> None:
     :param model_file_path: Path to model to attempt to deserialize from
     """
     try:
-        method_names = [m.value[0] for m in determine_serialization_methods(model_file_path)]
-        logger.info(f'''Valid serialization methods are: {'", "'.join(method_names)}''')
+        serialization_method = determine_serialization_method(model_file_path)
+        logger.info(f'{model_file_path} | Serialization methods is {serialization_method}')
     except UnknownSerializationMethodError as e:
         logger.warn("No valid serialization methods were found", e)
 

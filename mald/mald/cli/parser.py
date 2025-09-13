@@ -1,6 +1,7 @@
 from argparse import ArgumentParser
 
-from cli.server import DEFAULT_FLASK_HOST, DEFAULT_FLASK_PORT, DEFAULT_CACHE_SIZE
+from server.api import DEFAULT_PORT, DEFAULT_HOST
+from server.cache import DEFAULT_CACHE_SIZE
 from util.logger import Level
 from util.model import SerializationMethod
 
@@ -114,13 +115,13 @@ def create_parser() -> ArgumentParser:
                         metavar="<domain>",
                         type=str,
                         help="Host of API server (Default: localhost)",
-                        default=DEFAULT_FLASK_HOST)
+                        default=DEFAULT_HOST)
 
     server.add_argument('-p', '--port',
                         metavar="<port>",
                         type=int,
                         help="Port of API server (Default: 5000)",
-                        default=DEFAULT_FLASK_PORT)
+                        default=DEFAULT_PORT)
 
     server.add_argument('-d', '--debug',
                         action="store_true",
