@@ -13,7 +13,10 @@ import pickle
 import struct
 from typing import Any, BinaryIO
 
+import onnx
+import torch
 from onnx import StringStringEntryProto, ModelProto
+from torch.jit import RecursiveScriptModule
 
 
 class Payload:
@@ -76,11 +79,12 @@ class MaliciousPickler(pickle._Pickler):
         self.framer.end_framing()  # end of frame
 
 
-def onnx_load_malicious_payload(onnx_model: ModelProto, cmd: str = Payload.DEFAULT_EXPLOIT) -> None:
+def onnx_save_malicious_payload(onnx_model: ModelProto, output_file: str, cmd: str = Payload.DEFAULT_EXPLOIT) -> None:
     """
     Load a payload into an onnx model
 
     :param onnx_model: Onnx model to load payload into
+    :param output_file: File to save model with malicious payload to
     :param cmd: Optional custom payload command to execute
     """
     # Create a new metadata property (key-value pair)
@@ -89,3 +93,20 @@ def onnx_load_malicious_payload(onnx_model: ModelProto, cmd: str = Payload.DEFAU
     action_key.key = "malicious_payload"  # clearly marking as malicious
     action_key.value = cmd
     metadata.append(action_key)
+    onnx.save(onnx_model, output_file)
+
+
+def torchscript_save_malicious_payload(torchscript_model: RecursiveScriptModule | RecursiveScriptModule,
+                                       output_file: str,
+                                       cmd: str = Payload.DEFAULT_EXPLOIT) -> None:
+    """
+    Load a payload into a Torchscript model
+
+    :param torchscript_model: Torchscript model to load payload into
+    :param output_file: File to save model with malicious payload to
+    :param cmd: Optional custom payload command to execute
+    """
+    torch.jit.save(torchscript_model, output_file, _extra_files={
+        # clearly mark as malicious
+        'malicious_payload': cmd
+    })
