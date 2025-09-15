@@ -43,6 +43,9 @@ async function monitorScan(taskID, appendLogCallback) {
                     break;
                 case 'complete':
                     appendLogCallback(`Scan completed in ${message.duration}s`);
+                    // done
+                    resolve(status);
+                    eventSource.close();
                     break;
                 case 'error':
                     // done

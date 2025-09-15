@@ -155,13 +155,18 @@ class StraceCommand:
         :raises RuntimeError: If `strace` command fails to run
         """
         args = self._prefix_args + [string_loader]
-        tim = Timer()
+        timer = Timer()
         logger.debug_msg(f"{model_file_path} | Executing strace")
         logger.debug_msg(f"{model_file_path} | strace command | {' '.join(args)}")
-        result = subprocess.run(args, stderr=subprocess.PIPE)
-        logger.debug_msg(f"{model_file_path} | Executed strace in {tim.format_time()}")
-        if result.returncode:
-            raise RuntimeError(f"Failed to run strace for {model_file_path}: {result.stderr.decode('utf-8')}")
+        try:
+            subprocess.run(args, stderr=subprocess.PIPE, check=True, text=True)
+            logger.debug_msg(f"{model_file_path} | Executed strace in {timer.format_time()}")
+        except subprocess.CalledProcessError as e:
+            logger.error_msg(f"Failed to run strace for {model_file_path}: {e.stderr}")
+            err_msg = e.stderr.lower() if e.stderr else ""
+            if "permission denied" in err_msg or "errno 13" in err_msg:
+                raise PermissionError() from e
+            raise e
 
 
 def load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:

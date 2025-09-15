@@ -169,7 +169,7 @@ class MaldAPIServer:
         @self._app.get(f"{API_VERSION}/scan")
         def scan(request: Request, muid: str, sm: str):
             """
-
+            Scan model
 
             :param request: HTTP request
             :param muid: ID of model to scan
@@ -192,8 +192,10 @@ class MaldAPIServer:
                     path=result_file,
                     media_type='text/csv',
                     filename=os.path.basename(result_file))
-            except Exception as e:
-                logger.error_exp(e)
+            except PermissionError:
+                return JSONResponse(
+                    {'error_msg': "Attempted to bypass permissions -- rerun mald service as root to allow"}, 403)
+            except Exception:
                 return JSONResponse({'error_msg': "Failed to scan model"}, 500)
 
         @self._app.delete(f"{API_VERSION}/cache")
