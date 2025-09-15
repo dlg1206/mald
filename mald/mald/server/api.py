@@ -193,7 +193,8 @@ class MaldAPIServer:
                     media_type='text/csv',
                     filename=os.path.basename(result_file))
             except Exception as e:
-                return JSONResponse({'error_msg': str(e)}, 500)
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': "Failed to scan model"}, 500)
 
         @self._app.delete(f"{API_VERSION}/cache")
         def delete_from_cache(request: Request, muid: str):

@@ -196,6 +196,7 @@ function ScanModel() {
                                         <option value="dill">Dill</option>
                                         <option value="pickle">Pickle</option>
                                         <option value="torch">Torch</option>
+                                        <option value="safetensors">Safe Tensors</option>
                                     </Form.Select>
                                 </Form.Group>
 

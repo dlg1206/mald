@@ -160,10 +160,8 @@ class StraceCommand:
         logger.debug_msg(f"{model_file_path} | strace command | {' '.join(args)}")
         result = subprocess.run(args, stderr=subprocess.PIPE)
         logger.debug_msg(f"{model_file_path} | Executed strace in {tim.format_time()}")
-        # todo - ignore for now - failure doesn't always mean no unsafe exe?
         if result.returncode:
-            logger.warn(f"Failed to run strace for {model_file_path}", RuntimeError(f"{result.stderr.decode('utf-8')}"))
-            # raise RuntimeError(f"Failed to run strace for {model_file_path}: {result.stderr.decode('utf-8')}")
+            raise RuntimeError(f"Failed to run strace for {model_file_path}: {result.stderr.decode('utf-8')}")
 
 
 def load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:

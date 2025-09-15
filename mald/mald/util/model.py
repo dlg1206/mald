@@ -221,7 +221,6 @@ def _test_load_onnx(model_file_path: str) -> bool:
 def determine_serialization_method(model_file_path: str) -> SerializationMethod:
     """
     Determine the serialization methods of the given file
-    todo - false positive serialization methods?
 
     :param model_file_path: Path to model to attempt to determine the serialization model of
     :raises FileNotFoundError: If model file doesn't exist

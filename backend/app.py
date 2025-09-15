@@ -6,8 +6,8 @@ import random
 import string
 import threading
 from enum import Enum
-from typing import List, Tuple, Dict, Any, Generator
 from io import BytesIO
+from typing import List, Tuple, Dict, Any, Generator
 
 import requests
 from flask import Flask, request, jsonify, stream_with_context
@@ -75,7 +75,7 @@ class Task:
         self.serialization_method = serialization_method
         self.status = Status.CREATED
         self._timer = Timer(False)
-        
+
     def start_stage(self, status: Status) -> None:
         """
         Start a stage
@@ -197,6 +197,7 @@ def event_stream(task_id: str) -> Generator[str, Any, None]:
             last_status = status
         if status == Status.COMPLETE:
             break
+        # todo - introduce locks
         sleep(1)
 
 
@@ -244,7 +245,6 @@ def _upload_model(file: FileStorage) -> str:
     :raises: HTTPError if fail to upload
     :return: UID of model uploaded
     """
-    headers = {"Content-Type": "application/octet-stream"}
     file_bytes = file.stream.read()  # read all bytes
 
     buffer = BytesIO(file_bytes)  # create a new BytesIO stream
@@ -253,7 +253,6 @@ def _upload_model(file: FileStorage) -> str:
     with requests.post(f"{MALD_ENDPOINT}/upload", headers=headers, data=buffer) as r:
         r.raise_for_status()
         return r.json()['model_uid']
-
 
 
 def _download_model(url: str) -> str:
