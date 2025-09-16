@@ -30,13 +30,13 @@ def _execute(args: Namespace) -> None:
         model_file_path = asyncio.run(download_model(args.url, tmp_root_dir)) if args.url else args.file
         match args.command:
             case 'scan':
-                scan(model_file_path, args.serialization_method, args.output)
+                scan(model_file_path, args.output, args.serialization_method)
             case 'identify':
                 identify(model_file_path)
             case 'stack-trace':
-                stack_trace(model_file_path, args.serialization_method, args.output)
+                stack_trace(model_file_path, args.output, args.serialization_method)
             case 'strace':
-                strace(model_file_path, args.serialization_method, args.output, args.format)
+                strace(model_file_path, args.output, args.format, args.serialization_method)
             case 'load-payload':
                 if args.cmd:
                     load_payload(model_file_path, args.output, args.cmd, args.serialization_method)

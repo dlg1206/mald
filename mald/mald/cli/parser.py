@@ -34,19 +34,17 @@ def _add_input_flags(arg_parser: ArgumentParser) -> None:
                              help="Path to model locally to scan")
 
 
-def _add_serialization_method(arg_parser: ArgumentParser, required: bool = True) -> None:
+def _add_serialization_method(arg_parser: ArgumentParser) -> None:
     """
     Add serialization method to the provided arg_parser
 
     :param arg_parser: Argument parser to serialization method parser to
-    :param required: Require this argument (default: true)
     """
     arg_parser.add_argument('-s', '--serialization-method',
                             metavar="<method>",
                             type=str,
                             choices=[m.value[0] for m in SerializationMethod],
-                            help="Serialization method used when serializing the model",
-                            required=required)
+                            help="Serialization method used when serializing the model")
 
 
 def _add_output_path(arg_parser: ArgumentParser, help_msg: str) -> None:
@@ -139,7 +137,7 @@ def create_parser() -> ArgumentParser:
     load_payload = commands.add_parser('load-payload',
                                        help="⚠️ FOR RESEARCH USE ONLY ⚠️    Load a malicious payload into a model")
     _add_input_flags(load_payload)
-    _add_serialization_method(load_payload, False)
+    _add_serialization_method(load_payload)
     _add_output_path(load_payload, "Path to save malicious model to")
     # use either cmd or file for optional payload
     payload_input_flags = load_payload.add_mutually_exclusive_group(required=False)

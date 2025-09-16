@@ -65,7 +65,7 @@ options:
 Docker: `docker run --rm -it mald scan -h`
 
 ```
-usage: mald scan [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
+usage: mald scan [-h] (-u <url> | -f <file-path>) [-s <method>] -o <file-path>
 
 options:
   -h, --help            show this help message and exit
@@ -76,14 +76,13 @@ options:
   -s <method>, --serialization-method <method>
                         Serialization method used when serializing the model
   -o <file-path>, --output <file-path>
-                        Path to save csv of suspicious and exploitable
-                        commands
+                        Path to save csv of suspicious and exploitable commands
 ```
 
 URL Example
 
 ```bash
-docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald scan -u <url> -s <method> -o /out/<output-file>
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald scan -u <url> -o /out/<output-file>
 ```
 
 - `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
@@ -92,7 +91,7 @@ docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald scan -u <url> -s 
 File Example
 
 ```bash
-docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald scan -f /in/<model-file> -s <method> -o /out/<output-file>
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald scan -f /in/<model-file> -o /out/<output-file>
 ````
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
@@ -118,7 +117,7 @@ options:
 URL Example
 
 ```bash
-docker run --rm -it mald identify -u <url> -s <method>
+docker run --rm -it mald identify -u <url>
 ````
 
 File Example
@@ -135,8 +134,7 @@ docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f /in/<model-file
 Docker: `docker run --rm -it mald stack-trace -h`
 
 ```
-usage: mald stack-trace [-h] (-u <url> | -f <file-path>) -s <method> -o
-                        <file-path>
+usage: mald stack-trace [-h] (-u <url> | -f <file-path>) [-s <method>] -o <file-path>
 
 options:
   -h, --help            show this help message and exit
@@ -153,7 +151,7 @@ options:
 URL Example
 
 ```bash
-docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald stack-trace -u <url> -s <method> -o /out/<output-file>
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald stack-trace -u <url> -o /out/<output-file>
 ```
 
 - `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
@@ -175,7 +173,8 @@ docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir
 Docker: `docker run --rm mald strace -h`
 
 ```
-usage: mald strace [-h] (-u <url> | -f <file-path>) -s <method> -o <file-path>
+usage: mald strace [-h] (-u <url> | -f <file-path>) [-s <method>] -o
+                   <file-path>
                    <format>
 
 positional arguments:
@@ -197,7 +196,7 @@ options:
 URL Example
 
 ```bash
-docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -u <url> -s <method> -o /out/<output-file>
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -u <url> -o /out/<output-file>
 ```
 
 - `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
@@ -206,7 +205,7 @@ docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv>
 File Example
 
 ```bash
-docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/<output-file>
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -f /in/<model-file> -o /out/<output-file>
 ```
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the

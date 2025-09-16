@@ -28,17 +28,32 @@ def _append_csv(file_path: str) -> str:
     """
     return file_path if file_path.endswith(".csv") else file_path + ".csv"
 
+def _determine_serialization_method(model_file_path: str) -> SerializationMethod:
+    """
+    Wrapper Identify the potential deserialization method used to serialize the model
 
-def scan(model_file_path: str, serialization_method: str, output_path: str) -> None:
+    :param model_file_path: Path to model to attempt to identify
+    :raises UnknownSerializationMethodError: Could not determine serialization method
+    :return: Serialization method
+    """
+    try:
+        method = determine_serialization_method(model_file_path)
+        logger.debug_msg(f'{model_file_path} | Serialization method is {method.value[0]}')
+        return method
+    except UnknownSerializationMethodError as e:
+        logger.debug_msg(e)
+        raise RuntimeError("No valid serialization methods were found")
+
+def scan(model_file_path: str, output_path: str, serialization_method: str = None) -> None:
     """
     Scan a model for unsafe commands
 
     :param model_file_path: Path to model to analyze
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # perform scan using a tmp dir
@@ -64,16 +79,16 @@ def identify(model_file_path: str) -> None:
         logger.warn("No valid serialization method was found", e)
 
 
-def stack_trace(model_file_path: str, serialization_method: str, output_path: str) -> None:
+def stack_trace(model_file_path: str, output_path: str, serialization_method: str = None) -> None:
     """
     Save the stack trace of loading the model to a csv file
 
     :param model_file_path: Path to model to load
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # the lambda defers the call until the wrapper trace is started
@@ -81,17 +96,18 @@ def stack_trace(model_file_path: str, serialization_method: str, output_path: st
     logger.info(f"Stack trace saved to '{output_path}'")
 
 
-def strace(model_file_path: str, serialization_method: str, output_path: str, mode: Literal['dump', 'csv']) -> None:
+def strace(model_file_path: str, output_path: str, mode: Literal['dump', 'csv'],
+           serialization_method: str = None) -> None:
     """
     Save the strace output of loading the model
 
     :param model_file_path: Path to model to load
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
     :param mode: Whether to save the strace dump or use
+    :param serialization_method: Optional tring name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     string_loader = method.value[2].format(model_file_path=model_file_path)
     # run strace
     if mode == 'csv':
@@ -150,46 +166,36 @@ def load_payload(model_file_path: str,
     :param output_path: Path to save malicious model to
     :param payload_cmd: Command to load into model
     :param serialization_method: Optional serialization method to attempt to use
+    :raises RuntimeError: If unable to insert malicious payload into this model
     """
+    # load the serialization method
+    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    # create malicious payload
+    payload = Payload(payload_cmd) if payload_cmd else Payload()
+    # save malicious payload
+    match method.value[0]:
+        case 'onnx':
+            import onnx
+            onnx_save_malicious_payload(onnx.load(model_file_path), output_path, payload.cmd)
+        case 'torchscript':
+            from torch import jit
+            torchscript_save_malicious_payload(jit.load(model_file_path), output_path, payload.cmd)
+        # require malicious pickler
+        case 'torch' | 'pickle' | 'dill' | 'joblib':
+            with open(output_path, 'wb') as f:
+                pickler = MaliciousPickler(f, payload)
+                if method.value[0] == 'torch':
+                    import torch
+                    torch.save(model_file_path, f=f, pickle_module=pickler)
+                else:
+                    pickler.dump(model_file_path)
+        case _:
+            raise RuntimeError(f"Cannot load payload into models serialized using '{method.value[0]}'")
 
-    try:
-        # determine serialization method if needed
-        if serialization_method:
-            sm_obj = SerializationMethod.create(serialization_method)
-        else:
-            sm_obj = determine_serialization_method(model_file_path)
-            logger.debug_msg(f'{model_file_path} | Serialization method is {sm_obj.value[0]}')
-
-        # create malicious payload
-        payload = Payload(payload_cmd) if payload_cmd else Payload()
-
-        # save malicious payload
-        match sm_obj.value[0]:
-            case 'onnx':
-                import onnx
-                onnx_save_malicious_payload(onnx.load(model_file_path), output_path, payload.cmd)
-            case 'torchscript':
-                from torch import jit
-                torchscript_save_malicious_payload(jit.load(model_file_path), output_path, payload.cmd)
-            # require malicious pickler
-            case 'torch' | 'pickle' | 'dill' | 'joblib':
-                with open(output_path, 'wb') as f:
-                    pickler = MaliciousPickler(f, payload)
-                    if sm_obj.value[0] == 'torch':
-                        import torch
-                        torch.save(model_file_path, f=f, pickle_module=pickler)
-                    else:
-                        pickler.dump(model_file_path)
-            case _:
-                raise RuntimeError(f"Cannot load payload into models serialized using '{sm_obj.value[0]}'")
-
-        # report success
-        logger.info(f"Saved malicious model with payload to {output_path}")
-    except UnknownSerializationMethodError as e:
-        logger.debug_msg(e)
-        raise RuntimeError("No valid serialization methods were found")
+    # report success
+    logger.info(f"Saved malicious model with payload to {output_path}")
 
 
-def load_model():
-    # todo - load malicious model
+
+def sandbox_load_model() -> None:
     pass
