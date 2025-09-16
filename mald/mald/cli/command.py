@@ -28,6 +28,7 @@ def _append_csv(file_path: str) -> str:
     """
     return file_path if file_path.endswith(".csv") else file_path + ".csv"
 
+
 def _determine_serialization_method(model_file_path: str) -> SerializationMethod:
     """
     Wrapper Identify the potential deserialization method used to serialize the model
@@ -44,6 +45,7 @@ def _determine_serialization_method(model_file_path: str) -> SerializationMethod
         logger.debug_msg(e)
         raise RuntimeError("No valid serialization methods were found")
 
+
 def scan(model_file_path: str, output_path: str, serialization_method: str = None) -> None:
     """
     Scan a model for unsafe commands
@@ -53,7 +55,8 @@ def scan(model_file_path: str, output_path: str, serialization_method: str = Non
     :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # perform scan using a tmp dir
@@ -88,7 +91,8 @@ def stack_trace(model_file_path: str, output_path: str, serialization_method: st
     :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # the lambda defers the call until the wrapper trace is started
@@ -107,7 +111,8 @@ def strace(model_file_path: str, output_path: str, mode: Literal['dump', 'csv'],
     :param serialization_method: Optional tring name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     string_loader = method.value[2].format(model_file_path=model_file_path)
     # run strace
     if mode == 'csv':
@@ -169,7 +174,8 @@ def load_payload(model_file_path: str,
     :raises RuntimeError: If unable to insert malicious payload into this model
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # create malicious payload
     payload = Payload(payload_cmd) if payload_cmd else Payload()
     # save malicious payload
@@ -196,6 +202,77 @@ def load_payload(model_file_path: str,
     logger.info(f"Saved malicious model with payload to {output_path}")
 
 
+def sandbox_load_model(model_file_path: str, serialization_method: str = None) -> None:
+    """
+    ⚠️ USE ONLY INSIDE CONTAINER ⚠️
 
-def sandbox_load_model() -> None:
-    pass
+    :param model_file_path: Model to load to monitor impact
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+    # load the serialization method
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    logger.info(f"Loading model via {method.value[0]}")
+    match method.value[0]:
+        # onnx requires additional steps to 'hack'
+        case 'onnx':
+            import onnx
+            model = onnx.load(model_file_path)
+            # this is a special metadata set with onnx_save_malicious_payload
+            action = next((m.value for m in model.metadata_props if m.key == "malicious_payload"), None)
+            if action:
+                logger.debug_msg(f"Malicious payload found: {action}")
+                logger.info(f"Malicious payload found, executing")
+                # ⚠️ THIS IS DANGEROUS -- ONLY USE INSIDE CONTAINER
+                exec(action)
+            else:
+                logger.info("No malicious payload found")
+
+        # torchscript requires additional steps to 'hack'
+        case 'torchscript':
+            from torch import jit
+            # this is a special metadata set with torchscript_save_malicious_payload
+            extra_files_loaded = {'malicious_payload': ''}
+            jit.load(model_file_path, _extra_files=extra_files_loaded)
+            if 'malicious_payload' in extra_files_loaded:
+                action = extra_files_loaded.get('malicious_payload').decode("utf-8")
+                logger.debug_msg(f"Malicious payload found: {action}")
+                logger.info(f"Malicious payload found, executing")
+                # ⚠️ THIS IS DANGEROUS -- ONLY USE INSIDE CONTAINER
+                exec(action)
+            else:
+                logger.info("No malicious payload found")
+
+        # ⚠️ DANGERZONE: exec() will be called implicitly
+        case 'joblib':
+            import joblib
+            joblib.load(model_file_path)
+
+        case 'dill':
+            import dill
+            with open(model_file_path, 'rb') as f:
+                dill.load(f)
+
+        case 'pickle':
+            import pickle
+            with open(model_file_path, 'rb') as f:
+                pickle.load(f)
+
+        case 'torch':
+            import torch
+            torch.load(model_file_path)
+
+        # load models, but unsupported for custom payload loading
+        case 'numpy':
+            import numpy
+            numpy.load(model_file_path)
+
+        case 'tensorflow':
+            from tensorflow import keras
+            keras.models.load_model(model_file_path)
+
+        case 'safetensors':
+            from safetensors.torch import load_file
+            load_file(model_file_path)
+
+    logger.info(f"Loaded {model_file_path}")

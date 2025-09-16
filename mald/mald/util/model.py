@@ -47,7 +47,7 @@ class SerializationMethod(Enum):
     ONNX = "onnx", 'import onnx; onnx.load("{model_file_path}")'
     TORCHSCRIPT = "torchscript", 'from torch import jit; jit.load("{model_file_path}")'
     JOBLIB = "joblib", 'import joblib; joblib.load("{model_file_path}")'
-    DILL = "dill", 'import dill; dill.load("{model_file_path}")'
+    DILL = "dill", 'import dill; f=open("{model_file_path}", "rb"); dill.load(f); f.close();'
     PICKLE = "pickle", 'import pickle; f=open("{model_file_path}", "rb"); pickle.load(f); f.close();'
     TORCH = "torch", 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
     SAFETENSORS = "safetensors", 'from safetensors.torch import load_file; load_file("{model_file_path}")'

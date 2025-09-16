@@ -33,6 +33,7 @@ Replace `<cmd>` with cli args for `mald`
 - [strace](#strace)
 - [server](#server)
 - [load-payload](#load-payload)
+- [sandbox-load](#sandbox-load)
 
 Docker: `docker run --rm -it mald`
 
@@ -51,6 +52,9 @@ positional arguments:
     server              Launch API server for CLI methods
     load-payload        ⚠️ FOR RESEARCH USE ONLY ⚠️ Load a malicious payload
                         into a model
+    sandbox-load        ⚠️️ USE ONLY INSIDE CONTAINER ⚠️ Load a potentially
+                        malicious model into memory to attempt to exec
+                        malicious code
 
 options:
   -h, --help            show this help message and exit
@@ -292,13 +296,66 @@ docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir
   output
 
 The `--cmd` and `--payload-file` flags can be used to load custom payloads like so:
+
 - `--cmd "print('hello world')"`
 
 or with a file for more complex payloads:
+
 - `--payload-file payload.py`
+
 ```python
 # payload.py
 print("hello world")
 ```
 
 The payloads are not limited to python, but those have been the only ones tested
+
+#### Sandbox Load
+
+Docker: `docker run --rm -it --network none mald sandbox-load -h`
+
+```
+usage: mald sandbox-load [-h] -f <file-path> [-s <method>]
+
+options:
+  -h, --help            show this help message and exit
+  -f <file-path>, --file <file-path>
+                        Path to model load locally
+  -s <method>, --serialization-method <method>
+                        Serialization method used when serializing the model
+```
+
+File Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" mald sandbox-load -f /in/<model-file>
+```
+
+- `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
+  container to use
+
+This command is designed to be used in tandem with `load-payload`. It is HIGHLY recommended to run via docker using the
+`--network none` flag, which air-gaps the container, ESPECIALLY if testing an untrusted model.
+
+To observe changes made on the container, such as monitoring created files, use the following docker flags:
+
+- `--user root`: Run as privileged user
+- `-e PYTHONDONTWRITEBYTECODE=1`: Disable python bytecode generation. Impacts performance but makes `docker diff`
+  cleaner
+
+The full command:
+
+```bash
+docker run -it -v "<abs-path-to-model-dir>:/in" --user root -e PYTHONDONTWRITEBYTECODE=1 --network none mald sandbox-load -f /in/<model-file>
+```
+
+`--network none` can be removed if experimenting with a trusted payload
+
+Then run:
+
+```bash
+# docker container ps -a to get name
+docker diff <container-name>
+```
+
+to observe any newly created files.

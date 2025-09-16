@@ -134,13 +134,13 @@ def create_parser() -> ArgumentParser:
                         default=DEFAULT_CACHE_SIZE)
 
     # load-payload command
-    load_payload = commands.add_parser('load-payload',
+    sandbox_load = commands.add_parser('load-payload',
                                        help="⚠️ FOR RESEARCH USE ONLY ⚠️    Load a malicious payload into a model")
-    _add_input_flags(load_payload)
-    _add_serialization_method(load_payload)
-    _add_output_path(load_payload, "Path to save malicious model to")
+    _add_input_flags(sandbox_load)
+    _add_serialization_method(sandbox_load)
+    _add_output_path(sandbox_load, "Path to save malicious model to")
     # use either cmd or file for optional payload
-    payload_input_flags = load_payload.add_mutually_exclusive_group(required=False)
+    payload_input_flags = sandbox_load.add_mutually_exclusive_group(required=False)
     payload_input_flags.add_argument('-c', '--cmd',
                                      metavar="<code>",
                                      type=str,
@@ -150,4 +150,15 @@ def create_parser() -> ArgumentParser:
                                      metavar="<file-path>",
                                      type=str,
                                      help="Optional path to file with payload content")
+
+    # load-payload command
+    sandbox_load = commands.add_parser('sandbox-load',
+                                       help="⚠️️ USE ONLY INSIDE CONTAINER ⚠️    Load a potentially malicious model into memory to attempt to exec malicious code")
+    sandbox_load.add_argument('-f', '--file',
+                              metavar="<file-path>",
+                              type=str,
+                              help="Path to model load locally",
+                              required=True)
+    _add_serialization_method(sandbox_load)
+
     return parser

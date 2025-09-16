@@ -2,7 +2,8 @@ import asyncio
 from argparse import Namespace
 from tempfile import TemporaryDirectory
 
-from cli.command import scan, identify, strace, server, stack_trace, load_payload, load_payload_from_file
+from cli.command import scan, identify, strace, server, stack_trace, load_payload, load_payload_from_file, \
+    sandbox_load_model
 from cli.parser import create_parser
 from util.logger import Level, logger
 from util.model import download_model
@@ -27,7 +28,8 @@ def _execute(args: Namespace) -> None:
         return
     # else use CLI
     with TemporaryDirectory() as tmp_root_dir:
-        model_file_path = asyncio.run(download_model(args.url, tmp_root_dir)) if args.url else args.file
+        model_file_path = asyncio.run(
+            download_model(args.url, tmp_root_dir)) if 'url' in args and args.url else args.file
         match args.command:
             case 'scan':
                 scan(model_file_path, args.output, args.serialization_method)
@@ -45,6 +47,8 @@ def _execute(args: Namespace) -> None:
                 # use default config
                 else:
                     load_payload(model_file_path, args.output, serialization_method=args.serialization_method)
+            case 'sandbox-load':
+                sandbox_load_model(model_file_path, args.serialization_method)
 
 
 def main() -> None:
