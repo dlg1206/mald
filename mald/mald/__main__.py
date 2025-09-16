@@ -2,7 +2,7 @@ import asyncio
 from argparse import Namespace
 from tempfile import TemporaryDirectory
 
-from cli.command import scan, identify, strace, server, stack_trace
+from cli.command import scan, identify, strace, server, stack_trace, load_payload, load_payload_from_file
 from cli.parser import create_parser
 from util.logger import Level, logger
 from util.model import download_model
@@ -22,21 +22,29 @@ def _execute(args: Namespace) -> None:
     :param args: args to get command details from
     """
     # Launch server
-    if args.command == "server":
+    if args.command == 'server':
         server(args.host, args.port, args.cache_size, args.debug)
         return
     # else use CLI
     with TemporaryDirectory() as tmp_root_dir:
         model_file_path = asyncio.run(download_model(args.url, tmp_root_dir)) if args.url else args.file
         match args.command:
-            case "scan":
+            case 'scan':
                 scan(model_file_path, args.serialization_method, args.output)
-            case "identify":
+            case 'identify':
                 identify(model_file_path)
-            case "stack-trace":
+            case 'stack-trace':
                 stack_trace(model_file_path, args.serialization_method, args.output)
-            case "strace":
+            case 'strace':
                 strace(model_file_path, args.serialization_method, args.output, args.format)
+            case 'load-payload':
+                if args.cmd:
+                    load_payload(model_file_path, args.output, args.cmd, args.serialization_method)
+                elif args.payload_file:
+                    load_payload_from_file(model_file_path, args.output, args.payload_file, args.serialization_method)
+                # use default config
+                else:
+                    load_payload(model_file_path, args.output, serialization_method=args.serialization_method)
 
 
 def main() -> None:
@@ -51,7 +59,6 @@ def main() -> None:
     elif args.log_level is not None:
         # else update if option
         logger.set_log_level(args.log_level)
-
     try:
         _execute(args)
     except Exception as e:

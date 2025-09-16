@@ -1,4 +1,3 @@
-import os
 import json
 import os
 import struct
@@ -83,6 +82,13 @@ def _peek_bytes(file: BinaryIO, n_bytes: int) -> bytes:
 
 
 def _file_contains_sequence(file: BinaryIO, sequence: bytes) -> bool:
+    """
+    Check if file contains byte sequence
+
+    :param file: File to search for sequence in
+    :param sequence: Sequence to search for
+    :return: True if present, false otherwise
+    """
     chunk_size = 4096  # read in chunks to handle large files
     seq_len = len(sequence)
     pos = file.tell()
@@ -230,7 +236,6 @@ def determine_serialization_method(model_file_path: str) -> SerializationMethod:
     # ensure file exists
     if not os.path.exists(model_file_path):
         raise FileNotFoundError(model_file_path)
-    logger.info(f"Determining serialization method")
 
     # check magic bytes as described by the 'A Large-Scale Exploit Instrumentation Study of
     # AI/ML Supply Chain Attacks in Hugging Face Models' paper

@@ -32,30 +32,32 @@ Replace `<cmd>` with cli args for `mald`
 - [stack-trace](#stack-trace)
 - [strace](#strace)
 - [server](#server)
+- [load-payload](#load-payload)
 
 Docker: `docker run --rm -it mald`
 
 ```
 usage: mald [-h] [-l <log level>] [-s]
-            {scan,identify,stack-trace,strace,server} ...
+            {scan,identify,stack-trace,strace,server,load-payload} ...
 
 CLI to for malicious detection scripts
 
 positional arguments:
-  {scan,identify,stack-trace,strace,server}
+  {scan,identify,stack-trace,strace,server,load-payload}
     scan                Scan a model for suspicious and exploitable commands
     identify            Identify supported serialization methods for a model
     stack-trace         Record the stack trace of when the model is loaded
     strace              Record the strace dump of when the model is loaded
     server              Launch API server for CLI methods
+    load-payload        ⚠️ FOR RESEARCH USE ONLY ⚠️ Load a malicious payload
+                        into a model
 
 options:
   -h, --help            show this help message and exit
   -l <log level>, --log-level <log level>
-                        Set log level (Default: INFO) (['INFO', 'DEBUG',
-                        'ERROR'])
+                        Set log level (Default: ERROR) (['INFO', 'WARN',
+                        'ERROR', 'DEBUG'])
   -s, --silent          Run in silent mode
----
 ```
 
 #### Scan
@@ -78,17 +80,25 @@ options:
                         commands
 ```
 
-URL Example: `docker run --rm -it -v "$(pwd)/out:/out" mald scan -u <url> -s <method> -o /out/out.csv`
+URL Example
 
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+```bash
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald scan -u <url> -s <method> -o /out/<output-file>
+```
 
-File
-Example:
-`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald scan -f /in/<model-file> -s <method> -o /out/out.csv`
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
+
+File Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald scan -f /in/<model-file> -s <method> -o /out/<output-file>
+````
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
 
 #### Identify
 
@@ -105,13 +115,22 @@ options:
                         Path to model locally to scan
 ```
 
-URL Example: `docker run --rm -it mald identify -u <url> -s <method>`
+URL Example
 
-File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f /in/<model-file>`
+```bash
+docker run --rm -it mald identify -u <url> -s <method>
+````
 
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+File Example
 
-#### Stack-trace
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" identify -f /in/<model-file>
+```
+
+- `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
+  container to use
+
+#### Stacktrace
 
 Docker: `docker run --rm -it mald stack-trace -h`
 
@@ -131,11 +150,25 @@ options:
                         Path to save csv of the stack track
 ```
 
-URL Example: `docker run --rm -it mald stack-trace -u <url> -s <method>`
+URL Example
 
-File Example: `docker run --rm -it -v "<abs-path-to-model-dir>:/in" stack-trace -f /in/<model-file>`
+```bash
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald stack-trace -u <url> -s <method> -o /out/<output-file>
+```
 
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
+
+File Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" stack-trace -f /in/<model-file> -o /out/<output-file>
+```
+
+- `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
+  container to use
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
 
 #### Strace
 
@@ -161,18 +194,25 @@ options:
                         Path to save dump file
 ```
 
-URL
-Example: `docker run --rm -it -v "$(pwd)/out:/out" mald strace <dump|csv> -u <url> -s <method> -o /out/out.csv`
+URL Example
 
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+```bash
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -u <url> -s <method> -o /out/<output-file>
+```
 
-File
-Example:
-`docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "$(pwd)/out:/out" mald strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/out.csv`
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
+
+File Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald strace <dump|csv> -f -f /in/<model-file> -s <method> -o /out/<output-file>
+```
 
 - `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
   container to use
-- `-v "$(pwd)/out:/out"`: Mount an `out` directory on the host machine to the container to save the output
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
 
 #### Server
 
@@ -192,7 +232,11 @@ options:
                         Size of cache to use in GB (Default: 5.0 GB)
 ```
 
-Usage: `docker run --rm -it -p "5000:5000" mald server -H 0.0.0.0`
+Usage
+
+```bash
+docker run --rm -it -p "5000:5000" mald server -H 0.0.0.0
+```
 
 - `-p "5000:5000"`: Exposes port 5000 to external API requests to the container
 - `-H 0.0.0.0`: Ensure the API server is listening from ALL addresses
@@ -202,3 +246,60 @@ For production, use `uvicorn` instead. The default `mald` args can be overridden
 ```bash
 docker run --rm -it -e MALD_ENV=production --entrypoint uvicorn -p 5000:5000 mald server.api:app --host 0.0.0.0 --port 5000
 ```
+
+#### Load Payload
+
+Docker: `docker run --rm -it mald load-payload -h`
+
+```
+usage: mald load-payload [-h] (-u <url> | -f <file-path>) [-s <method>] -o
+                         <file-path> [-c <code> | --payload-file <file-path>]
+
+options:
+  -h, --help            show this help message and exit
+  -u <url>, --url <url>
+                        URL of model to temporarily download and scan
+  -f <file-path>, --file <file-path>
+                        Path to model locally to scan
+  -s <method>, --serialization-method <method>
+                        Serialization method used when serializing the model
+  -o <file-path>, --output <file-path>
+                        Path to save malicious model to
+  -c <code>, --cmd <code>
+                        Optional code to insert as payload (Default: with
+                        open('exploit.txt', 'w') as f: f.write('HACKED'))
+  --payload-file <file-path>
+                        Optional path to file with payload content
+```
+
+URL Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-output-dir>:/out:rw" mald load-payload -u <url> -o /out/<output-model>
+```
+
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
+
+File Example
+
+```bash
+docker run --rm -it -v "<abs-path-to-model-dir>:/in" -v "<abs-path-to-output-dir>:/out:rw" mald load-payload -f /in/<model-file> -o /out/<output-model>
+```
+
+- `-v "<abs-path-to-model-dir>:/in"`: Mount an `in` directory on the host machine containing the model file to the
+  container to use
+- `-v "<abs-path-to-output-dir>:/out:rw"`: Mount an `out` directory on the host machine to the container to save the
+  output
+
+The `--cmd` and `--payload-file` flags can be used to load custom payloads like so:
+- `--cmd "print('hello world')"`
+
+or with a file for more complex payloads:
+- `--payload-file payload.py`
+```python
+# payload.py
+print("hello world")
+```
+
+The payloads are not limited to python, but those have been the only ones tested

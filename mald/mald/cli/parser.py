@@ -1,8 +1,9 @@
 from argparse import ArgumentParser
 
+from nd.malicious_pickler import Payload
 from server.api import DEFAULT_PORT, DEFAULT_HOST
 from server.cache import DEFAULT_CACHE_SIZE
-from util.logger import Level
+from util.logger import Level, DEFAULT_LOG_LEVEL
 from util.model import SerializationMethod
 
 """
@@ -33,18 +34,19 @@ def _add_input_flags(arg_parser: ArgumentParser) -> None:
                              help="Path to model locally to scan")
 
 
-def _add_serialization_method(arg_parser: ArgumentParser) -> None:
+def _add_serialization_method(arg_parser: ArgumentParser, required: bool = True) -> None:
     """
     Add serialization method to the provided arg_parser
 
     :param arg_parser: Argument parser to serialization method parser to
+    :param required: Require this argument (default: true)
     """
     arg_parser.add_argument('-s', '--serialization-method',
                             metavar="<method>",
                             type=str,
                             choices=[m.value[0] for m in SerializationMethod],
                             help="Serialization method used when serializing the model",
-                            required=True)
+                            required=required)
 
 
 def _add_output_path(arg_parser: ArgumentParser, help_msg: str) -> None:
@@ -69,9 +71,9 @@ def create_parser() -> ArgumentParser:
     # logging flags
     parser.add_argument("-l", "--log-level",
                         metavar="<log level>",
-                        choices=[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name],
-                        help=f"Set log level (Default: INFO) ({[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name]})",
-                        default=Level.INFO.name)
+                        choices=[Level.INFO.name, Level.WARN.name, Level.ERROR.name, Level.DEBUG.name],
+                        help=f"Set log level (Default: {DEFAULT_LOG_LEVEL.name}) ({[Level.INFO.name, Level.WARN.name, Level.ERROR.name, Level.DEBUG.name]})",
+                        default=DEFAULT_LOG_LEVEL.name)
     parser.add_argument("-s", "--silent",
                         action="store_true",
                         help="Run in silent mode",
@@ -133,4 +135,21 @@ def create_parser() -> ArgumentParser:
                         help="Size of cache to use in GB (Default: 5.0 GB)",
                         default=DEFAULT_CACHE_SIZE)
 
+    # load-payload command
+    load_payload = commands.add_parser('load-payload',
+                                       help="⚠️ FOR RESEARCH USE ONLY ⚠️    Load a malicious payload into a model")
+    _add_input_flags(load_payload)
+    _add_serialization_method(load_payload, False)
+    _add_output_path(load_payload, "Path to save malicious model to")
+    # use either cmd or file for optional payload
+    payload_input_flags = load_payload.add_mutually_exclusive_group(required=False)
+    payload_input_flags.add_argument('-c', '--cmd',
+                                     metavar="<code>",
+                                     type=str,
+                                     help=f"Optional code to insert as payload (Default: {Payload.DEFAULT_EXPLOIT})")
+
+    payload_input_flags.add_argument('--payload-file',
+                                     metavar="<file-path>",
+                                     type=str,
+                                     help="Optional path to file with payload content")
     return parser

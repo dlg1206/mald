@@ -1,6 +1,8 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
+from nd.malicious_pickler import Payload, MaliciousPickler, onnx_save_malicious_payload, \
+    torchscript_save_malicious_payload
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from server.api import MaldAPIServer
@@ -51,15 +53,15 @@ def scan(model_file_path: str, serialization_method: str, output_path: str) -> N
 
 def identify(model_file_path: str) -> None:
     """
-    Identify the potential deserialization methods used to serialize the model
+    Identify the potential deserialization method used to serialize the model
 
     :param model_file_path: Path to model to attempt to deserialize from
     """
     try:
         serialization_method = determine_serialization_method(model_file_path)
-        logger.info(f'{model_file_path} | Serialization methods is {serialization_method}')
+        logger.info(f'{model_file_path} | Serialization method is {serialization_method}')
     except UnknownSerializationMethodError as e:
-        logger.warn("No valid serialization methods were found", e)
+        logger.warn("No valid serialization method was found", e)
 
 
 def stack_trace(model_file_path: str, serialization_method: str, output_path: str) -> None:
@@ -115,3 +117,79 @@ def server(host: str, port: int, cache_size: float, debug: bool) -> None:
     """
     with CacheManager(cache_size) as cm:
         MaldAPIServer(cm, host=host, port=port, debug=debug).run()
+
+
+def load_payload_from_file(model_file_path: str,
+                           output_path: str,
+                           payload_file_path: str,
+                           serialization_method: str = None) -> None:
+    """
+    Wrapper method to first load a payload from a file to load into a model
+
+    :param model_file_path: Path to model to load
+    :param output_path: Path to save malicious model to
+    :param payload_file_path: Path to payload file to load
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+    logger.debug_msg(f"Loading payload from file '{payload_file_path}'")
+    with open(payload_file_path, 'r', encoding='utf-8') as file:
+        payload_contents = file.read()
+    # launch actual command
+    load_payload(model_file_path, output_path, payload_contents, serialization_method)
+
+
+def load_payload(model_file_path: str,
+                 output_path: str,
+                 payload_cmd: str = None,
+                 serialization_method: str = None) -> None:
+    """
+    ⚠️ FOR RESEARCH USE ONLY ⚠️
+    Load a malicious payload into a model file
+
+    :param model_file_path: Path to model to load
+    :param output_path: Path to save malicious model to
+    :param payload_cmd: Command to load into model
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+
+    try:
+        # determine serialization method if needed
+        if serialization_method:
+            sm_obj = SerializationMethod.create(serialization_method)
+        else:
+            sm_obj = determine_serialization_method(model_file_path)
+            logger.debug_msg(f'{model_file_path} | Serialization method is {sm_obj.value[0]}')
+
+        # create malicious payload
+        payload = Payload(payload_cmd) if payload_cmd else Payload()
+
+        # save malicious payload
+        match sm_obj.value[0]:
+            case 'onnx':
+                import onnx
+                onnx_save_malicious_payload(onnx.load(model_file_path), output_path, payload.cmd)
+            case 'torchscript':
+                from torch import jit
+                torchscript_save_malicious_payload(jit.load(model_file_path), output_path, payload.cmd)
+            # require malicious pickler
+            case 'torch' | 'pickle' | 'dill' | 'joblib':
+                with open(output_path, 'wb') as f:
+                    pickler = MaliciousPickler(f, payload)
+                    if sm_obj.value[0] == 'torch':
+                        import torch
+                        torch.save(model_file_path, f=f, pickle_module=pickler)
+                    else:
+                        pickler.dump(model_file_path)
+            case _:
+                raise RuntimeError(f"Cannot load payload into models serialized using '{sm_obj.value[0]}'")
+
+        # report success
+        logger.info(f"Saved malicious model with payload to {output_path}")
+    except UnknownSerializationMethodError as e:
+        logger.debug_msg(e)
+        raise RuntimeError("No valid serialization methods were found")
+
+
+def load_model():
+    # todo - load malicious model
+    pass
