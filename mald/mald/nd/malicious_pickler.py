@@ -55,7 +55,7 @@ class MaliciousPickler(pickle._Pickler):
         """
         super().__init__(file, protocol)
         self.__name__ = "MaliciousPickler"
-        self._payload = Payload()
+        self._payload = payload
 
     def Pickler(self, file: BinaryIO, protocol: int):
         """

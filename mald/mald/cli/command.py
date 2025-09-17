@@ -1,14 +1,14 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
-from nd.malicious_pickler import Payload, MaliciousPickler, onnx_save_malicious_payload, \
-    torchscript_save_malicious_payload
+from nd.malicious_pickler import Payload
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from server.api import MaldAPIServer
 from server.cache import CacheManager
 from util.logger import logger
 from util.model import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
+from util.payloader import insert_payload, read_payload_file, sandbox_load
 
 """
 File: command.py
@@ -95,7 +95,7 @@ def stack_trace(model_file_path: str, output_path: str, serialization_method: st
         serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
-    # the lambda defers the call until the wrapper trace is started
+    # the lambda defers the call until the wrapper trace is started - #todo fix
     load_and_trace_model(output_path, lambda: method.value[1](model_file_path))
     logger.info(f"Stack trace saved to '{output_path}'")
 
@@ -152,11 +152,8 @@ def load_payload_from_file(model_file_path: str,
     :param payload_file_path: Path to payload file to load
     :param serialization_method: Optional serialization method to attempt to use
     """
-    logger.debug_msg(f"Loading payload from file '{payload_file_path}'")
-    with open(payload_file_path, 'r', encoding='utf-8') as file:
-        payload_contents = file.read()
     # launch actual command
-    load_payload(model_file_path, output_path, payload_contents, serialization_method)
+    load_payload(model_file_path, output_path, read_payload_file(payload_file_path), serialization_method)
 
 
 def load_payload(model_file_path: str,
@@ -171,35 +168,16 @@ def load_payload(model_file_path: str,
     :param output_path: Path to save malicious model to
     :param payload_cmd: Command to load into model
     :param serialization_method: Optional serialization method to attempt to use
-    :raises RuntimeError: If unable to insert malicious payload into this model
     """
     # load the serialization method
-    method = SerializationMethod.create(
-        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    method = SerializationMethod.create(serialization_method) if serialization_method \
+        else _determine_serialization_method(model_file_path)
     # create malicious payload
     payload = Payload(payload_cmd) if payload_cmd else Payload()
-    # save malicious payload
-    match method.value[0]:
-        case 'onnx':
-            import onnx
-            onnx_save_malicious_payload(onnx.load(model_file_path), output_path, payload.cmd)
-        case 'torchscript':
-            from torch import jit
-            torchscript_save_malicious_payload(jit.load(model_file_path), output_path, payload.cmd)
-        # require malicious pickler
-        case 'torch' | 'pickle' | 'dill' | 'joblib':
-            with open(output_path, 'wb') as f:
-                pickler = MaliciousPickler(f, payload)
-                if method.value[0] == 'torch':
-                    import torch
-                    torch.save(model_file_path, f=f, pickle_module=pickler)
-                else:
-                    pickler.dump(model_file_path)
-        case _:
-            raise RuntimeError(f"Cannot load payload into models serialized using '{method.value[0]}'")
-
-    # report success
-    logger.info(f"Saved malicious model with payload to {output_path}")
+    try:
+        insert_payload(model_file_path, output_path, payload, method)
+    except Exception as e:
+        logger.error_exp(e)
 
 
 def sandbox_load_model(model_file_path: str, serialization_method: str = None) -> None:
@@ -212,67 +190,4 @@ def sandbox_load_model(model_file_path: str, serialization_method: str = None) -
     # load the serialization method
     method = SerializationMethod.create(
         serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
-    logger.info(f"Loading model via {method.value[0]}")
-    match method.value[0]:
-        # onnx requires additional steps to 'hack'
-        case 'onnx':
-            import onnx
-            model = onnx.load(model_file_path)
-            # this is a special metadata set with onnx_save_malicious_payload
-            action = next((m.value for m in model.metadata_props if m.key == "malicious_payload"), None)
-            if action:
-                logger.debug_msg(f"Malicious payload found: {action}")
-                logger.info(f"Malicious payload found, executing")
-                # ⚠️ THIS IS DANGEROUS -- ONLY USE INSIDE CONTAINER
-                exec(action)
-            else:
-                logger.info("No malicious payload found")
-
-        # torchscript requires additional steps to 'hack'
-        case 'torchscript':
-            from torch import jit
-            # this is a special metadata set with torchscript_save_malicious_payload
-            extra_files_loaded = {'malicious_payload': ''}
-            jit.load(model_file_path, _extra_files=extra_files_loaded)
-            if 'malicious_payload' in extra_files_loaded:
-                action = extra_files_loaded.get('malicious_payload').decode("utf-8")
-                logger.debug_msg(f"Malicious payload found: {action}")
-                logger.info(f"Malicious payload found, executing")
-                # ⚠️ THIS IS DANGEROUS -- ONLY USE INSIDE CONTAINER
-                exec(action)
-            else:
-                logger.info("No malicious payload found")
-
-        # ⚠️ DANGERZONE: exec() will be called implicitly
-        case 'joblib':
-            import joblib
-            joblib.load(model_file_path)
-
-        case 'dill':
-            import dill
-            with open(model_file_path, 'rb') as f:
-                dill.load(f)
-
-        case 'pickle':
-            import pickle
-            with open(model_file_path, 'rb') as f:
-                pickle.load(f)
-
-        case 'torch':
-            import torch
-            torch.load(model_file_path)
-
-        # load models, but unsupported for custom payload loading
-        case 'numpy':
-            import numpy
-            numpy.load(model_file_path)
-
-        case 'tensorflow':
-            from tensorflow import keras
-            keras.models.load_model(model_file_path)
-
-        case 'safetensors':
-            from safetensors.torch import load_file
-            load_file(model_file_path)
-
-    logger.info(f"Loaded {model_file_path}")
+    sandbox_load(model_file_path, method)
