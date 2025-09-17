@@ -6,10 +6,10 @@ Description: Insert malicious payloads into models and load them into memory
 
 @author Derek Garcia
 """
+from model.serialization import SerializationMethod
 from nd.malicious_pickler import Payload, MaliciousPickler, onnx_save_malicious_payload, \
     torchscript_save_malicious_payload
 from util.logger import logger
-from util.model import SerializationMethod
 
 
 def read_payload_file(payload_file_path: str) -> str:
@@ -95,37 +95,13 @@ def sandbox_load(model_file_path: str, method: SerializationMethod):
                 exec(action)
             else:
                 logger.info("No malicious payload found")
+        # call method loading function
+        case _:
+            """
+            ⚠️ DANGERZONE: exec() will be called implicitly
+                - joblib, dill, pickle, torch
+            """
+            method.value[1](model_file_path)
 
-        # ⚠️ DANGERZONE: exec() will be called implicitly
-        case SerializationMethod.TORCH:
-            import joblib
-            joblib.load(model_file_path)
-
-        case SerializationMethod.DILL:
-            import dill
-            with open(model_file_path, 'rb') as f:
-                dill.load(f)
-
-        case SerializationMethod.PICKLE:
-            import pickle
-            with open(model_file_path, 'rb') as f:
-                pickle.load(f)
-
-        case SerializationMethod.TORCH:
-            import torch
-            torch.load(model_file_path)
-
-        # load models, but unsupported for custom payload loading
-        case SerializationMethod.NUMPY:
-            import numpy
-            numpy.load(model_file_path)
-
-        case SerializationMethod.TENSORFLOW:
-            from tensorflow import keras
-            keras.models.load_model(model_file_path)
-
-        case SerializationMethod.SAFETENSORS:
-            from safetensors.torch import load_file
-            load_file(model_file_path)
     # report success
     logger.info(f"Loaded {model_file_path}")

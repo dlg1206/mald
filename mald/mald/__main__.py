@@ -5,8 +5,8 @@ from tempfile import TemporaryDirectory
 from cli.command import scan, identify, strace, server, stack_trace, load_payload, load_payload_from_file, \
     sandbox_load_model
 from cli.parser import create_parser
+from model.download import download_model
 from util.logger import Level, logger
-from util.model import download_model
 
 """
 File: __main__.py

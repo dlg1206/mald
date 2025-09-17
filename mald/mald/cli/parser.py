@@ -1,10 +1,10 @@
 from argparse import ArgumentParser
 
+from model.serialization import SerializationMethod
 from nd.malicious_pickler import Payload
 from server.api import DEFAULT_PORT, DEFAULT_HOST
 from server.cache import DEFAULT_CACHE_SIZE
 from util.logger import Level, DEFAULT_LOG_LEVEL
-from util.model import SerializationMethod
 
 """
 File: parser.py

@@ -6,20 +6,15 @@ from tempfile import TemporaryDirectory
 from typing import BinaryIO
 from zipfile import ZipFile
 
-import aiohttp
-from tqdm import tqdm
-
-from util.logger import logger
-from util.timer import Timer
+from model.model_loader import *
 
 """
-File: model.py
-Description: Util methods for working with model binaries
+File: serialization.py
+Description: Methods for determining how model files were serialized
 
 @author Derek Garcia
 """
 
-CHUNK_SIZE = 1024 * 1024  # 1 MB chunk
 NUMPY_MAGIC = b'\x93NUMPY'
 H5_MAGIC = b'\x89HDF'
 ZIP_MAGIC = b'PK\x03\x04'  # pytorch same as zip
@@ -42,15 +37,15 @@ class SerializationMethod(Enum):
     Supported model serialization methods
     serialization method name, load method, load method as fstring
     """
-    TENSORFLOW = "tensorflow", 'from tensorflow import keras; keras.models.load_model("{model_file_path}")'
-    NUMPY = "numpy", 'import numpy; numpy.load("{model_file_path}")'
-    ONNX = "onnx", 'import onnx; onnx.load("{model_file_path}")'
-    TORCHSCRIPT = "torchscript", 'from torch import jit; jit.load("{model_file_path}")'
-    JOBLIB = "joblib", 'import joblib; joblib.load("{model_file_path}")'
-    DILL = "dill", 'import dill; f=open("{model_file_path}", "rb"); dill.load(f); f.close();'
-    PICKLE = "pickle", 'import pickle; f=open("{model_file_path}", "rb"); pickle.load(f); f.close();'
-    TORCH = "torch", 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
-    SAFETENSORS = "safetensors", 'from safetensors.torch import load_file; load_file("{model_file_path}")'
+    TENSORFLOW = "tensorflow", load_tensorflow, 'from tensorflow import keras; keras.models.load_model("{model_file_path}")'
+    NUMPY = "numpy", load_numpy, 'import numpy; numpy.load("{model_file_path}")'
+    ONNX = "onnx", load_onnx, 'import onnx; onnx.load("{model_file_path}")'
+    TORCHSCRIPT = "torchscript", load_torchscript, 'from torch import jit; jit.load("{model_file_path}")'
+    JOBLIB = "joblib", load_joblib, 'import joblib; joblib.load("{model_file_path}")'
+    DILL = "dill", load_dill, 'import dill; f=open("{model_file_path}", "rb"); dill.load(f); f.close();'
+    PICKLE = "pickle", load_pickle, 'import pickle; f=open("{model_file_path}", "rb"); pickle.load(f); f.close();'
+    TORCH = "torch", load_torch, 'import torch; torch.load("{model_file_path}", map_location=torch.device("cpu"))'
+    SAFETENSORS = "safetensors", load_safetensors, 'from safetensors.torch import load_file; load_file("{model_file_path}")'
 
     @classmethod
     def create(cls, serialization_method: str):
@@ -274,44 +269,3 @@ def determine_serialization_method(model_file_path: str) -> SerializationMethod:
 
     # unable to ID
     raise UnknownSerializationMethodError(model_file_path)
-
-
-#
-# MISC UTIL METHODS
-#
-
-
-async def download_model(model_url: str, download_directory: str, file_name: str = None) -> str:
-    """
-    Download a model from a url
-
-    :param model_url: URL of model to download
-    :param download_directory: Path to directory to download model to
-    :param file_name: Optional name to rename file
-    :raises ClientResponseError: Failed to download model
-    :returns: Path to where model was downloaded
-    """
-    if file_name:
-        download_path = f"{download_directory}/{file_name}"
-    else:
-        download_path = f"{download_directory}/{model_url.split('/')[-1]}"
-    logger.debug_msg(f"Downloading {model_url}")
-    timer = Timer()
-    async with aiohttp.ClientSession() as session:
-        async with session.get(model_url) as response:
-            response.raise_for_status()
-            progress = tqdm(
-                total=int(response.headers.get('Content-Length', 0)),
-                unit_scale=True,
-                unit_divisor=CHUNK_SIZE,
-                desc=f"Downloading {model_url}",
-                dynamic_ncols=True
-            )
-            # write to file
-            with open(download_path, 'wb') as fd:
-                async for chunk in response.content.iter_chunked(CHUNK_SIZE):
-                    fd.write(chunk)
-                    progress.update(len(chunk))
-            progress.close()
-    logger.debug_msg(f"Download {model_url} in {timer.format_time()}")
-    return download_path

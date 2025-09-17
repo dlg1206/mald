@@ -6,8 +6,8 @@ import sys
 from types import FrameType, CodeType
 from typing import Any, Callable
 
+from model.serialization import SerializationMethod
 from util.logger import logger
-from util.model import SerializationMethod
 from util.timer import Timer
 
 """

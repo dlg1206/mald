@@ -1,14 +1,14 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
+from model.payloader import insert_payload, read_payload_file, sandbox_load
+from model.serialization import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
 from nd.malicious_pickler import Payload
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from server.api import MaldAPIServer
 from server.cache import CacheManager
 from util.logger import logger
-from util.model import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
-from util.payloader import insert_payload, read_payload_file, sandbox_load
 
 """
 File: command.py
@@ -95,7 +95,7 @@ def stack_trace(model_file_path: str, output_path: str, serialization_method: st
         serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
-    # the lambda defers the call until the wrapper trace is started - #todo fix
+    # the lambda defers the call until the wrapper trace is started
     load_and_trace_model(output_path, lambda: method.value[1](model_file_path))
     logger.info(f"Stack trace saved to '{output_path}'")
 
@@ -108,7 +108,7 @@ def strace(model_file_path: str, output_path: str, mode: Literal['dump', 'csv'],
     :param model_file_path: Path to model to load
     :param output_path: Path to save results to
     :param mode: Whether to save the strace dump or use
-    :param serialization_method: Optional tring name of serialization method to use
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
     method = SerializationMethod.create(

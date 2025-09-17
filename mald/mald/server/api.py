@@ -6,11 +6,11 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse
 from starlette.responses import JSONResponse
 
+from model.serialization import determine_serialization_method, UnknownSerializationMethodError
 from server.cache import CacheManager
 from server.cache import ReservedCacheFullError, ExceedsCacheLimitError
 from server.dto import DownloadRequest
 from util.logger import logger
-from util.model import determine_serialization_method, UnknownSerializationMethodError
 
 """
 File: api.py

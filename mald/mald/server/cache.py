@@ -14,10 +14,11 @@ from typing import Literal
 
 import requests
 
+from model.download import download_model
+from model.serialization import SerializationMethod
 from nd.model_tracer import StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import logger
-from util.model import download_model, SerializationMethod
 
 DEFAULT_CACHE_SIZE = os.getenv('CACHE_SIZE', 5)  # in gb
 
