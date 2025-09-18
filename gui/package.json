@@ -4,6 +4,7 @@
   "description": "Local GUI for secure Docker-based toolchain",
   "scripts": {
     "dev": "vite",
+    "dev:noproxy": "VITE_DISABLE_PROXY=true vite",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint ./src",

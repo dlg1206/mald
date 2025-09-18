@@ -173,6 +173,7 @@ function ScanModel() {
                                                     disabled={file.length > 0} // Disable if file is uploaded
                                                     className={file.length > 0 ? 'input-muted' : ''}
                                                 />
+                                                <br/>
                                                 <div className="mx-auto" style={{width: '50px'}}><p>- OR -</p></div>
                                             </div>
                                         )
