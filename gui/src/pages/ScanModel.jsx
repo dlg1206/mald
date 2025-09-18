@@ -4,6 +4,7 @@ import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput';
 import axios from 'axios';
 
+const isAirGapped = import.meta.env.VITE_DISABLE_FORM === 'true';
 
 /**
  * Monitor the scan status and update the log accordingly
@@ -153,23 +154,28 @@ function ScanModel() {
                                 <Form.Group
                                     controlId="formUrl-formFile"
                                 >
-                                    <Form.Label column={"sm"}>STEP 1:</Form.Label>
+                                    <Form.Label column={"sm"}>STEP 1: </Form.Label>
                                     {/*todo - replace url option with download service*/}
-                                    <p>Insert the link of an open source model you want to scan.</p>
-                                    <Form.Control
-                                        type="url"
-                                        placeholder="https://example.com/model"
-                                        value={url}
-                                        onChange={(e) => {
-                                            setUrl(e.target.value);
-                                            setFile([]);  // disable file
-                                        }}
-                                        disabled={file.length > 0} // Disable if file is uploaded
-                                        className={file.length > 0 ? 'input-muted' : ''}
-                                    />
-                                    <p></p>
-                                    <p></p>
-                                    <div className="mx-auto" style={{width: '50px'}}><p>- OR -</p></div>
+                                    {
+                                        !isAirGapped && (
+                                            <div className="mb-3">
+                                                <p>Insert the link of an open source model you want to scan.</p>
+                                                <Form.Control
+                                                    type="url"
+                                                    placeholder="https://example.com/model"
+                                                    value={url}
+                                                    onChange={(e) => {
+                                                        setUrl(e.target.value);
+                                                        setFile([]);  // disable file
+                                                    }}
+                                                    disabled={file.length > 0} // Disable if file is uploaded
+                                                    className={file.length > 0 ? 'input-muted' : ''}
+                                                />
+                                                <div className="mx-auto" style={{width: '50px'}}><p>- OR -</p></div>
+                                            </div>
+                                        )
+                                    }
+
                                     <Form.Label column={"sm"}>Upload a model file.</Form.Label>
                                     <Form.Control
                                         type="file"
