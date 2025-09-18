@@ -226,7 +226,7 @@ def determine_serialization_method(model_file_path: str) -> SerializationMethod:
     :param model_file_path: Path to model to attempt to determine the serialization model of
     :raises FileNotFoundError: If model file doesn't exist
     :raises UnknownSerializationMethodError: If unable to determine serialization of file
-    :return: List of Serialization Methods of file
+    :return: Serialization Method of file
     """
     # ensure file exists
     if not os.path.exists(model_file_path):

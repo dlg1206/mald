@@ -1,15 +1,19 @@
 import os
 from contextlib import asynccontextmanager
+from tempfile import NamedTemporaryFile
+from typing import Optional
 
 import uvicorn
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, Body
 from fastapi.responses import FileResponse
 from starlette.responses import JSONResponse
 
+from model.payloader import insert_payload
 from model.serialization import determine_serialization_method, UnknownSerializationMethodError
+from nd.malicious_pickler import Payload
 from server.cache import CacheManager
 from server.cache import ReservedCacheFullError, ExceedsCacheLimitError
-from server.dto import DownloadRequest
+from server.dto import DownloadRequest, InjectCommandRequest
 from util.logger import logger
 
 """
@@ -53,8 +57,6 @@ class MaldAPIServer:
         """
         Setup all API endpoints
         """
-
-        # todo - check if in cache
 
         @self._app.post(f"{API_VERSION}/download")
         async def download(request: Request, data: DownloadRequest):
@@ -135,6 +137,57 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': str(e)}, 500)
+
+        @self._app.post(f"{API_VERSION}/inject-cmd")
+        async def inject_command(request: Request, muid: str, data: Optional[InjectCommandRequest] = Body(None)):
+            """
+            Inject a command string into a model
+
+            :param request: HTTP request
+            :param muid: ID of model to inject payload into
+            :param data: Optional DTO with custom command payload to inject, defaults to default payload
+            :return:
+                200: Success - muid model file with payload command injected
+                400: muid arg missing, unsupported serialization method for payload injection
+                404: muid not found
+                500: Failed to ID model, failed to inject payload
+            """
+            logger.debug_msg(f"{request.client.host} | {API_VERSION}/inject-cmd")
+            # ensure muid present
+            if not muid:
+                return JSONResponse({'error_msg': "Missing 'muid' argument"}, 400)
+            # check muid available
+            if muid not in self._cache_manager.index:
+                return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
+
+            tmp_file = None
+            try:
+                tmp_file = NamedTemporaryFile(prefix='mald-inject-', delete=False)
+                serialization_method = determine_serialization_method(self._cache_manager.get_model_file_path(muid))
+                # create malicious payload
+                payload = Payload(data.payload) if data else Payload()
+                insert_payload(self._cache_manager.get_model_file_path(muid), tmp_file.name, payload,
+                               serialization_method)
+                logger.info(f"Successfully injected payload into model '{muid}' and saved to '{tmp_file.name}'")
+                # return model
+                return FileResponse(
+                    path=tmp_file.name,
+                    media_type="application/octet-stream",
+                    filename=f"{muid}_with_malicious_payload"
+                )
+            except UnknownSerializationMethodError as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': 'Failed to determine serialization method'}, 500)
+            except RuntimeError as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': str(e)}, 400)
+            except Exception as e:
+                logger.error_exp(e)
+                return JSONResponse({'error_msg': 'Failed to inject payload'}, 500)
+            finally:
+                # rm tmp model
+                if tmp_file:
+                    tmp_file.close()
 
         @self._app.get(f"{API_VERSION}/identify")
         def identify(request: Request, muid: str):
