@@ -8,7 +8,6 @@ from fastapi import FastAPI, Request, Response, Body
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse
-from sympy.abc import lamda
 
 from model.payloader import insert_payload
 from model.serialization import determine_serialization_method, UnknownSerializationMethodError
