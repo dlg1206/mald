@@ -1,0 +1,56 @@
+# File: compose.yaml
+# Description: Prod mald deployment with open ports for interfacing with locally running applications
+#
+# Author: Derek Garcia
+
+name: mald_air-gapped
+services:
+  # mald cli server
+  api:
+    image: mald
+    build: mald
+    container_name: mald
+    pull_policy: never  # always use local copy
+    entrypoint: "uvicorn server.api:app"
+    command: ["--host", "0.0.0.0", "--port", "5000"]
+    environment:
+      PYTHONUNBUFFERED: 1
+      LOG_LEVEL: INFO
+      MALD_ENV: production
+    networks:
+      - internal
+
+  # gui
+  gui:
+    image: mald-gui
+    container_name: mald-gui
+    build: gui
+    pull_policy: never  # always use local copy
+    environment:
+      VITE_AIR_GAPPED: true
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - external
+
+  # backend infrastructure
+  backend:
+    image: mald-backend
+    build: backend
+    container_name: mald-backend
+    pull_policy: never  # always use local copy
+    environment:
+      MALD_SERVICE_HOST: "api"
+      MALD_SERVICE_PORT: 5000
+    networks:
+      - internal
+      - external
+
+
+networks:
+  # only allow internal traffic
+  internal:
+    internal: true
+  external:
