@@ -39,8 +39,7 @@ async def download_model(model_url: str, download_directory: str, file_name: str
                 unit_scale=True,
                 unit_divisor=CHUNK_SIZE,
                 desc=f"Downloading {model_url}",
-                dynamic_ncols=True,
-                flush=True
+                dynamic_ncols=True
             )
             # write to file
             with open(download_path, 'wb') as fd:

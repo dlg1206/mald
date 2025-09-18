@@ -21,7 +21,7 @@ RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r ml-requirements.tx
 RUN apt update && apt install strace -y && rm -rf /var/lib/apt/lists/*
 # install stracepy
 COPY --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
-RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy]
+RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy
 # install dependencies
 COPY requirements.txt /app
 RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt && rm -rf /tmp/pip_cache

@@ -203,6 +203,6 @@ def analyze_model(model_file_path: str, method: SerializationMethod, trace_outpu
     logger.debug_msg(f"Tracing '{model_file_path}' as '{method.value[0]}'")
     timer = Timer()
     # PURPOSELY DISABLED - takes too long
-    # load_and_trace_model(trace_output_csv_path, lambda: method.value[1](model_file_path))
-    strace.execute(model_file_path, method.value[1].format(model_file_path=model_file_path))
+    load_and_trace_model(trace_output_csv_path, lambda: method.value[1](model_file_path))
+    strace.execute(model_file_path, method.value[2].format(model_file_path=model_file_path))
     logger.debug_msg(f"Traced '{model_file_path}' in {timer.format_time()}")
