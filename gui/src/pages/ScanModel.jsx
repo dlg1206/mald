@@ -127,7 +127,7 @@ function ScanModel() {
 
             // was successful
             setCsvData(res.data.scanResult.rows);
-            appendLog(res.data.scanResult.rows.length + " rows parsed from malicious detection result");
+            appendLog(res.data.scanResult.rows.length + " hits detected.");
             setScanCompleted(true);
 
         } catch (e) {
@@ -145,13 +145,16 @@ function ScanModel() {
                 <Col md={6}>
                     <Card bg="dark" text="light">
                         <Card.Body>
-                            <Card.Title>Scan AI Model </Card.Title>
+                            <Card.Title>Scan for Suspicious System Calls</Card.Title>
+
+                            {/*todo - brief blip on what's happening*/}
 
                             <Form onSubmit={handleSubmit}>
                                 <Form.Group
                                     controlId="formUrl-formFile"
                                 >
                                     <Form.Label column={"sm"}>STEP 1:</Form.Label>
+                                    {/*todo - replace url option with download service*/}
                                     <p>Insert the link of an open source model you want to scan.</p>
                                     <Form.Control
                                         type="url"
@@ -190,6 +193,7 @@ function ScanModel() {
                                         onChange={(e) => setSelectedSerialization(e.target.value)}
                                         className="white-dropdown mt-1"
                                     >
+                                        {/*todo - dynamic list?*/}
                                         <option value="">-- Please choose an option --</option>
                                         <option value="tensorflow">Tensorflow</option>
                                         <option value="numpy">Numpy</option>
@@ -218,8 +222,12 @@ function ScanModel() {
                 </Col>
             </Row>
 
-            <CsvOutput data={csvData} scanCompleted={scanCompleted}/>
-
+            {
+                // only show card when complete
+                scanCompleted ? (
+                    <CsvOutput data={csvData}/>
+                ) : null
+            }
         </Container>
     );
 }

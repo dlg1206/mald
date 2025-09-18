@@ -4,7 +4,7 @@ function LogBox({logs}) {
     return (
         <Card bg="secondary" text="light" style={{height: '100%'}}>
             <Card.Body className="d-flex flex-column" style={{height: '100%'}}>
-                <Card.Title>Scanner Log</Card.Title>
+                <Card.Title>Scan Log</Card.Title>
 
                 <div
                     style={{

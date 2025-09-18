@@ -5,7 +5,7 @@ function NavBar() {
     return (
         <Navbar bg="black" variant="dark" expand="lg">
             <Container>
-                <Navbar.Brand>Toolchain GUI</Navbar.Brand>
+                <Navbar.Brand>Untrusted Serialization Sandbox</Navbar.Brand>
                 <Navbar.Toggle aria-controls="basic-navbar-nav"/>
                 <Navbar.Collapse id="basic-navbar-nav">
                     <Nav>
