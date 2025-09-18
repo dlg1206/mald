@@ -6,8 +6,8 @@ import sys
 from types import FrameType, CodeType
 from typing import Any, Callable
 
+from model.serialization import SerializationMethod
 from util.logger import logger
-from util.model import SerializationMethod
 from util.timer import Timer
 
 """
@@ -155,16 +155,14 @@ class StraceCommand:
         :raises RuntimeError: If `strace` command fails to run
         """
         args = self._prefix_args + [string_loader]
-        tim = Timer()
+        timer = Timer()
         logger.debug_msg(f"{model_file_path} | Executing strace")
         logger.debug_msg(f"{model_file_path} | strace command | {' '.join(args)}")
-        result = subprocess.run(args, stderr=subprocess.PIPE)
-        logger.debug_msg(f"{model_file_path} | Executed strace in {tim.format_time()}")
-        # todo - ignore for now - failure doesn't always mean no unsafe exe?
-        if result.returncode:
-            logger.warn(f"Failed to run strace for {model_file_path}", RuntimeError(f"{result.stderr.decode('utf-8')}"))
-            # raise RuntimeError(f"Failed to run strace for {model_file_path}: {result.stderr.decode('utf-8')}")
 
+        result = subprocess.run(args, stderr=subprocess.PIPE, text=True)
+        logger.debug_msg(f"{model_file_path} | Executed strace in {timer.format_time()}")
+        if result.returncode:
+            logger.warn(f"Non-zero exit running strace for {model_file_path}: {result.stderr}")
 
 def load_and_trace_model(trace_output_csv_path: str, load_function: Callable) -> None:
     """
@@ -200,6 +198,6 @@ def analyze_model(model_file_path: str, method: SerializationMethod, trace_outpu
     logger.debug_msg(f"Tracing '{model_file_path}' as '{method.value[0]}'")
     timer = Timer()
     # PURPOSELY DISABLED - takes too long
-    # load_and_trace_model(trace_output_csv_path, lambda: method.value[1](model_file_path))
-    strace.execute(model_file_path, method.value[1].format(model_file_path=model_file_path))
+    load_and_trace_model(trace_output_csv_path, lambda: method.value[1](model_file_path))
+    strace.execute(model_file_path, method.value[2].format(model_file_path=model_file_path))
     logger.debug_msg(f"Traced '{model_file_path}' in {timer.format_time()}")

@@ -14,10 +14,11 @@ from typing import Literal
 
 import requests
 
+from model.download import download_model
+from model.serialization import SerializationMethod
 from nd.model_tracer import StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands
 from util.logger import logger
-from util.model import download_model, SerializationMethod
 
 DEFAULT_CACHE_SIZE = os.getenv('CACHE_SIZE', 5)  # in gb
 
@@ -259,7 +260,7 @@ class CacheManager:
             strace_dump_path = self.get_model_result_file_path(model_uid, serialization_method, 'strace-dump')
             if not (use_cache and os.path.exists(strace_dump_path)):
                 method = SerializationMethod.create(serialization_method)
-                string_loader = method.value[1].format(model_file_path=self.get_model_file_path(model_uid))
+                string_loader = method.value[2].format(model_file_path=self.get_model_file_path(model_uid))
                 StraceCommand(strace_dump_path).execute(self.get_model_file_path(model_uid), string_loader)
             else:
                 logger.debug_msg(f"Using cached strace dump '{strace_dump_path}'")

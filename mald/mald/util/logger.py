@@ -27,7 +27,7 @@ class Level(Enum):
     """
     SILENT = (1, '')
     INFO = (2, '\033[97m')
-    WARN = (2, '\033[93m')
+    WARN = (3, '\033[93m')
     ERROR = (4, '\033[91m')
     DEBUG = (5, '\033[96m')
     FATAL = (-1, '\033[91m')
@@ -49,6 +49,9 @@ class Level(Enum):
         :return: Status name in its color
         """
         return f"{self._color}{self.name}{CLEAR}"
+
+
+DEFAULT_LOG_LEVEL = Level.ERROR
 
 
 def _get_caller_module_name(caller_frame_distance: int = CALLER_FRAME_DISTANCE) -> str | None:
@@ -84,16 +87,17 @@ class Logger:
         return cls._instance
 
     def _initialize_logger(self,
-                           logging_level: Literal[Level.SILENT, Level.INFO, Level.ERROR, Level.DEBUG] = Level.INFO):
+                           logging_level: Literal[
+                               Level.SILENT, Level.INFO, Level.WARN, Level.ERROR, Level.DEBUG] = DEFAULT_LOG_LEVEL):
         """
-        Create new logger instance. Can be SILENT, INFO, ERROR, or DEBUG
+        Create new logger instance. Can be SILENT, INFO, WARN, ERROR, or DEBUG
 
-        :param logging_level: Logging level (default: INFO)
+        :param logging_level: Logging level (default: ERROR)
         """
-        if logging_level not in [Level.SILENT, Level.INFO, Level.ERROR, Level.DEBUG]:
+        if logging_level not in [Level.SILENT, Level.INFO, Level.WARN, Level.ERROR, Level.DEBUG]:
             raise ValueError(f"Invalid logging level: '{logging_level}'. "
                              f"Must be one of "
-                             f"{[Level.SILENT.name, Level.INFO.name, Level.ERROR.name, Level.DEBUG.name]}")
+                             f"{[Level.SILENT.name, Level.INFO.name, Level.WARN, Level.ERROR.name, Level.DEBUG.name]}")
         self._logging_level = logging_level
 
     def _log(self, level: Level, msg: str, exception: Exception | None = None) -> None:
@@ -141,18 +145,6 @@ class Logger:
                 raise ValueError(f"Invalid logging level: '{logging_level}'. "
                                  f"Must be one of "
                                  f"{[member.name for member in Level]}")
-
-    def get_logger(self):
-        """
-        Get logger instance
-        """
-        return self
-
-    def get_logging_level(self) -> Level:
-        """
-        Get the current logging level
-        """
-        return self._logging_level
 
     def get_data_queue(self, data: Iterable[Any], description: str, unit: str, is_async: bool = False,
                        is_threaded: bool = False) -> Iterable[Any]:

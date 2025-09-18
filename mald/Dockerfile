@@ -1,9 +1,10 @@
 FROM python:3.11-alpine3.22 AS stracepy
-ENV STRACEPY_GITHUB="https://github.com/bmwcarit/stracepy.git"
+# Original: https://github.com/bmwcarit/stracepy.git
+ENV STRACEPY_FORK="https://github.com/dlg1206/stracepy.git"
 # install prereqs
 RUN apk add --no-cache git && pip --no-cache install setuptools
 # build stracepy wheel
-RUN git clone $STRACEPY_GITHUB \
+RUN git clone $STRACEPY_FORK \
     && cd stracepy \
     && python setup.py bdist_wheel
 
@@ -21,7 +22,7 @@ RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r ml-requirements.tx
 RUN apt update && apt install strace -y && rm -rf /var/lib/apt/lists/*
 # install stracepy
 COPY --from=stracepy /stracepy/dist/*.whl /tmp/stracepy/
-RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy]
+RUN pip --cache-dir=/tmp/pip_cache install /tmp/stracepy/*.whl && rm -rf /tmp/stracepy
 # install dependencies
 COPY requirements.txt /app
 RUN pip --cache-dir=/tmp/pip_cache install --prefer-binary -r requirements.txt && rm -rf /tmp/pip_cache

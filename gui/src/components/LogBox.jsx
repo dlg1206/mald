@@ -4,7 +4,7 @@ function LogBox({logs}) {
     return (
         <Card bg="secondary" text="light" style={{height: '100%'}}>
             <Card.Body className="d-flex flex-column" style={{height: '100%'}}>
-                <Card.Title>Scanner Log</Card.Title>
+                <Card.Title>Log</Card.Title>
 
                 <div
                     style={{
@@ -17,11 +17,12 @@ function LogBox({logs}) {
                         fontSize: '0.9rem'
                     }}
                 >
-                    {logs.length === 0 ? (
-                        <em>No logs yet.</em>
-                    ) : (
-                        logs.map((log, index) => <div key={index}>{log}</div>)
-                    )}
+                    {
+                        logs.length === 0 ? (
+                            <em>No logs yet.</em>
+                        ) : (
+                            logs.map((log, index) => <div key={index}>{log}</div>)
+                        )}
                 </div>
             </Card.Body>
         </Card>

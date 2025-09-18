@@ -1,12 +1,14 @@
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Literal
 
+from model.payloader import insert_payload, read_payload_file, sandbox_load
+from model.serialization import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
+from nd.malicious_pickler import Payload
 from nd.model_tracer import analyze_model, load_and_trace_model, StraceCommand
 from nd.parse_tracer import parse_for_unsafe_commands, run_strace2csv
 from server.api import MaldAPIServer
 from server.cache import CacheManager
 from util.logger import logger
-from util.model import SerializationMethod, determine_serialization_method, UnknownSerializationMethodError
 
 """
 File: command.py
@@ -27,16 +29,34 @@ def _append_csv(file_path: str) -> str:
     return file_path if file_path.endswith(".csv") else file_path + ".csv"
 
 
-def scan(model_file_path: str, serialization_method: str, output_path: str) -> None:
+def _determine_serialization_method(model_file_path: str) -> SerializationMethod:
+    """
+    Wrapper Identify the potential deserialization method used to serialize the model
+
+    :param model_file_path: Path to model to attempt to identify
+    :raises UnknownSerializationMethodError: Could not determine serialization method
+    :return: Serialization method
+    """
+    try:
+        method = determine_serialization_method(model_file_path)
+        logger.debug_msg(f'{model_file_path} | Serialization method is {method.value[0]}')
+        return method
+    except UnknownSerializationMethodError as e:
+        logger.debug_msg(e)
+        raise RuntimeError("No valid serialization methods were found")
+
+
+def scan(model_file_path: str, output_path: str, serialization_method: str = None) -> None:
     """
     Scan a model for unsafe commands
 
     :param model_file_path: Path to model to analyze
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # perform scan using a tmp dir
@@ -51,27 +71,28 @@ def scan(model_file_path: str, serialization_method: str, output_path: str) -> N
 
 def identify(model_file_path: str) -> None:
     """
-    Identify the potential deserialization methods used to serialize the model
+    Identify the potential deserialization method used to serialize the model
 
     :param model_file_path: Path to model to attempt to deserialize from
     """
     try:
         serialization_method = determine_serialization_method(model_file_path)
-        logger.info(f'{model_file_path} | Serialization methods is {serialization_method}')
+        logger.info(f'{model_file_path} | Serialization method is {serialization_method}')
     except UnknownSerializationMethodError as e:
-        logger.warn("No valid serialization methods were found", e)
+        logger.warn("No valid serialization method was found", e)
 
 
-def stack_trace(model_file_path: str, serialization_method: str, output_path: str) -> None:
+def stack_trace(model_file_path: str, output_path: str, serialization_method: str = None) -> None:
     """
     Save the stack trace of loading the model to a csv file
 
     :param model_file_path: Path to model to load
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     # ensure '.csv' extension
     output_path = _append_csv(output_path)
     # the lambda defers the call until the wrapper trace is started
@@ -79,17 +100,19 @@ def stack_trace(model_file_path: str, serialization_method: str, output_path: st
     logger.info(f"Stack trace saved to '{output_path}'")
 
 
-def strace(model_file_path: str, serialization_method: str, output_path: str, mode: Literal['dump', 'csv']) -> None:
+def strace(model_file_path: str, output_path: str, mode: Literal['dump', 'csv'],
+           serialization_method: str = None) -> None:
     """
     Save the strace output of loading the model
 
     :param model_file_path: Path to model to load
-    :param serialization_method: String name of serialization method to use
     :param output_path: Path to save results to
     :param mode: Whether to save the strace dump or use
+    :param serialization_method: Optional string name of serialization method to use
     """
     # load the serialization method
-    method = SerializationMethod.create(serialization_method)
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
     string_loader = method.value[2].format(model_file_path=model_file_path)
     # run strace
     if mode == 'csv':
@@ -115,3 +138,56 @@ def server(host: str, port: int, cache_size: float, debug: bool) -> None:
     """
     with CacheManager(cache_size) as cm:
         MaldAPIServer(cm, host=host, port=port, debug=debug).run()
+
+
+def load_payload_from_file(model_file_path: str,
+                           output_path: str,
+                           payload_file_path: str,
+                           serialization_method: str = None) -> None:
+    """
+    Wrapper method to first load a payload from a file to load into a model
+
+    :param model_file_path: Path to model to load
+    :param output_path: Path to save malicious model to
+    :param payload_file_path: Path to payload file to load
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+    # launch actual command
+    load_payload(model_file_path, output_path, read_payload_file(payload_file_path), serialization_method)
+
+
+def load_payload(model_file_path: str,
+                 output_path: str,
+                 payload_cmd: str = None,
+                 serialization_method: str = None) -> None:
+    """
+    ⚠️ FOR RESEARCH USE ONLY ⚠️
+    Load a malicious payload into a model file
+
+    :param model_file_path: Path to model to load
+    :param output_path: Path to save malicious model to
+    :param payload_cmd: Command to load into model
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+    # load the serialization method
+    method = SerializationMethod.create(serialization_method) if serialization_method \
+        else _determine_serialization_method(model_file_path)
+    # create malicious payload
+    payload = Payload(payload_cmd) if payload_cmd else Payload()
+    try:
+        insert_payload(model_file_path, output_path, payload, method)
+    except Exception as e:
+        logger.error_exp(e)
+
+
+def sandbox_load_model(model_file_path: str, serialization_method: str = None) -> None:
+    """
+    ⚠️ USE ONLY INSIDE CONTAINER ⚠️
+
+    :param model_file_path: Model to load to monitor impact
+    :param serialization_method: Optional serialization method to attempt to use
+    """
+    # load the serialization method
+    method = SerializationMethod.create(
+        serialization_method) if serialization_method else _determine_serialization_method(model_file_path)
+    sandbox_load(model_file_path, method)

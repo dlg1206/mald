@@ -1,9 +1,10 @@
 from argparse import ArgumentParser
 
+from model.serialization import SerializationMethod
+from nd.malicious_pickler import Payload
 from server.api import DEFAULT_PORT, DEFAULT_HOST
 from server.cache import DEFAULT_CACHE_SIZE
-from util.logger import Level
-from util.model import SerializationMethod
+from util.logger import Level, DEFAULT_LOG_LEVEL
 
 """
 File: parser.py
@@ -43,8 +44,7 @@ def _add_serialization_method(arg_parser: ArgumentParser) -> None:
                             metavar="<method>",
                             type=str,
                             choices=[m.value[0] for m in SerializationMethod],
-                            help="Serialization method used when serializing the model",
-                            required=True)
+                            help="Serialization method used when serializing the model")
 
 
 def _add_output_path(arg_parser: ArgumentParser, help_msg: str) -> None:
@@ -69,9 +69,9 @@ def create_parser() -> ArgumentParser:
     # logging flags
     parser.add_argument("-l", "--log-level",
                         metavar="<log level>",
-                        choices=[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name],
-                        help=f"Set log level (Default: INFO) ({[Level.INFO.name, Level.DEBUG.name, Level.ERROR.name]})",
-                        default=Level.INFO.name)
+                        choices=[Level.INFO.name, Level.WARN.name, Level.ERROR.name, Level.DEBUG.name],
+                        help=f"Set log level (Default: {DEFAULT_LOG_LEVEL.name}) ({[Level.INFO.name, Level.WARN.name, Level.ERROR.name, Level.DEBUG.name]})",
+                        default=DEFAULT_LOG_LEVEL.name)
     parser.add_argument("-s", "--silent",
                         action="store_true",
                         help="Run in silent mode",
@@ -132,5 +132,33 @@ def create_parser() -> ArgumentParser:
                         type=float,
                         help="Size of cache to use in GB (Default: 5.0 GB)",
                         default=DEFAULT_CACHE_SIZE)
+
+    # load-payload command
+    sandbox_load = commands.add_parser('load-payload',
+                                       help="⚠️ FOR RESEARCH USE ONLY ⚠️    Load a malicious payload into a model")
+    _add_input_flags(sandbox_load)
+    _add_serialization_method(sandbox_load)
+    _add_output_path(sandbox_load, "Path to save malicious model to")
+    # use either cmd or file for optional payload
+    payload_input_flags = sandbox_load.add_mutually_exclusive_group(required=False)
+    payload_input_flags.add_argument('-c', '--cmd',
+                                     metavar="<code>",
+                                     type=str,
+                                     help=f"Optional code to insert as payload (Default: {Payload.DEFAULT_EXPLOIT})")
+
+    payload_input_flags.add_argument('--payload-file',
+                                     metavar="<file-path>",
+                                     type=str,
+                                     help="Optional path to file with payload content")
+
+    # load-payload command
+    sandbox_load = commands.add_parser('sandbox-load',
+                                       help="⚠️️ USE ONLY INSIDE CONTAINER ⚠️    Load a potentially malicious model into memory to attempt to exec malicious code")
+    sandbox_load.add_argument('-f', '--file',
+                              metavar="<file-path>",
+                              type=str,
+                              help="Path to model load locally",
+                              required=True)
+    _add_serialization_method(sandbox_load)
 
     return parser
