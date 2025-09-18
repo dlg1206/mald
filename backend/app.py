@@ -10,7 +10,7 @@ from io import BytesIO
 from typing import List, Tuple, Dict, Any, Generator
 
 import requests
-from flask import Flask, request, jsonify, stream_with_context
+from flask import Flask, request, jsonify, stream_with_context, send_file
 from flask import Response as FlaskResponse
 from flask_cors import CORS
 from gevent import sleep
@@ -126,7 +126,7 @@ def subscribe(task_id: str):
     """
     Subscribe for updates for the scan task
 
-    :param task_id:
+    :param task_id: ID of tasks to follow
     """
     return FlaskResponse(
         stream_with_context(event_stream(task_id)),
@@ -140,6 +140,13 @@ def subscribe(task_id: str):
 
 @app.route("/scan", methods=["POST"])
 def submit_scan_job():
+    """
+    Submit request to start a scan job on the mald api
+
+    :return:
+        202: ID of newly started task
+        400: No input provided
+    """
     # create resource on mald server
     input_url = request.form.get("url")
     file = request.files.get("file")
@@ -160,8 +167,63 @@ def submit_scan_job():
     return jsonify({"taskId": task_id}), 202
 
 
+@app.route("/inject", methods=["POST"])
+def submit_inject_job():
+    # create resource on mald server
+
+    # get form details
+    model_file = request.files.get('modelFile')
+    payload_content = request.form.get('payloadContent')
+    payload_file = request.files.get('payloadFile')
+
+    # reject if no data provided
+    if not model_file:
+        return jsonify({"error": "No model file provided"}), 400
+    # reject if both payloads provided
+    if payload_content and payload_file:
+        return jsonify({"error": "Provide payload content or file, not both"}), 400
+
+    if payload_file:
+        kwargs = {
+            'headers': {"Content-Type": "application/octet-stream"},
+            'data': BytesIO(payload_file.stream.read())  # read all bytes
+        }
+        inject_endpoint = f"{MALD_ENDPOINT}/inject-file"
+    else:
+        kwargs = {
+            'headers': {"Content-Type": "application/json"}
+        }
+        # use custom payload if provided
+        if payload_content:
+            kwargs['json'] = {'payload': payload_content}
+        inject_endpoint = f"{MALD_ENDPOINT}/inject-cmd"
+
+    try:
+        # ensure model is available
+        muid = _upload_model(model_file)
+        # attempt to inject the payload
+        with requests.post(inject_endpoint, params={'muid': muid}, **kwargs) as r:
+            r.raise_for_status()
+            return send_file(
+                BytesIO(r.content),
+                as_attachment=True,
+                download_name=_get_download_name(r),
+                mimetype=r.headers.get('Content-Type', 'application/octet-stream')
+            )
+    except HTTPError as e:
+        return jsonify({'error': e.response.json().get('error_msg', str(e))}), e.response.status_code
+
+
 @app.route("/scan/<task_id>", methods=["GET"])
 def get_task(task_id: str):
+    """
+    Get the final status of a task, will remove after access
+
+    :param task_id: ID of task to get status of
+    :return:
+        200: Task results
+        404: Task ID does not exist
+    """
     # ensure task exists
     task = TASK_MAP.pop(task_id)
     if not task:

@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => ({
     server: {
         proxy: mode !== 'production' ? {
             '/scan': 'http://localhost:4000',
-            // '/inject': 'http://localhost:4000',
+            '/inject': 'http://localhost:4000',
         } : undefined,
     },
 }))

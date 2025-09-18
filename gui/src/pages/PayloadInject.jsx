@@ -8,23 +8,49 @@ const DEFAULT_PAYLOAD = "with open('exploit.txt', 'w') as f:\\n\\tf.write('HACKE
 const PayloadInject = () => {
     // form data
     const [modelFile, setModelFile] = useState(null);
-    const [payloadContent, updatePayloadContent] = useState(null);
+    const [payloadContent, updatePayloadContent] = useState('');
     const [payloadFile, setPayloadFile] = useState(null);
     // logging
     const [loading, setLoading] = useState(false);
     const [logs, setLogs] = useState([]);
 
+    /**
+     * Append a log message to the logs
+     *
+     * @param {string} msg Message to add
+     */
     const appendLog = (msg) => {
         setLogs((prev) => [...prev, msg]);  // append messages to the log box
     };
 
+    /**
+     * Get reported filename of response
+     *
+     * @param disposition Headers or response
+     * @return {string} File name, default to inject_model
+     */
+    const getFileName = (disposition) => {
+        if (disposition && disposition.includes('filename=')) {
+            const match = disposition.match(/filename="?([^"]+)"?/);
+            if (match?.[1]) {
+                return match[1];
+            }
+        } else {
+            return "inject_model"
+        }
+    }
+
+    /**
+     * Download the model with inject locally
+     *
+     * @param filename Name of model file
+     * @param file Blob of file to download
+     */
     const downloadModel = (filename, file) => {
         const url = window.URL.createObjectURL(new Blob([file]));
         const link = document.createElement('a');
         link.href = url;
-
-        // Filename could be dynamic or fixed
-        link.setAttribute('download', filename);
+        link.download = filename;
 
         document.body.appendChild(link);
         link.click();
@@ -33,9 +59,20 @@ const PayloadInject = () => {
         window.URL.revokeObjectURL(url);
     }
 
+    /**
+     * Handle form submit
+     */
     const handleSubmit = async (e) => {
-        e.preventDefault(); // prevents page reload
+        e.preventDefault();   // prevents page reload
+        setLogs([]);    // clear previous logs
         setLoading(true);
+
+        // Show alert if not all required part are filled in
+        if (!modelFile) {
+            alert("Form Incomplete: \n\n- Please provide a model file\n");
+            setLoading(false);
+            return; // Cancel form submit
+        }
 
         // build form
         const formData = new FormData();
@@ -46,18 +83,20 @@ const PayloadInject = () => {
         try {
             // inject payload
             appendLog("Injecting payload. . .")
-            const {data} = await axios.post('/inject', formData, {
+            const res = await axios.post('/inject', formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
-                }
+                },
+                responseType: 'blob',
             });
             appendLog("Starting download. . .")
             // download model
-            downloadModel(data.filename, data.file);
+            downloadModel(getFileName(res.headers['content-disposition']), res.data);
             appendLog("Inject complete")
 
         } catch (e) {
             console.error(e);
+            appendLog("Failed to inject payload into model")
         } finally {
             setLoading(false);
         }

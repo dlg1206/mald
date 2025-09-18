@@ -161,7 +161,6 @@ class MaldAPIServer:
             if muid not in self._cache_manager.index:
                 return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
 
-            tmp_file = None
             try:
                 tmp_file = NamedTemporaryFile(prefix='mald-inject-', delete=False)
                 serialization_method = determine_serialization_method(self._cache_manager.get_model_file_path(muid))
@@ -223,7 +222,7 @@ class MaldAPIServer:
                     path=tmp_file.name,
                     media_type="application/octet-stream",
                     filename=f"{muid}_with_malicious_payload",
-                    background=BackgroundTask(lambda f: os.remove(f), tmp_file.name) # rm tmp model
+                    background=BackgroundTask(lambda f: os.remove(f), tmp_file.name)  # rm tmp model
                 )
             except UnknownSerializationMethodError as e:
                 logger.error_exp(e)
@@ -234,7 +233,6 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': 'Failed to inject payload'}, 500)
-
 
         @self._app.get(f"{API_VERSION}/identify")
         def identify(request: Request, muid: str):
