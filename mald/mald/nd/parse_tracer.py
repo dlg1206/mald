@@ -26,10 +26,9 @@ def run_strace2csv(strace_dump_path: str, strace_output_csv_path: str) -> None:
     args = ['strace2csv', strace_dump_path, '--out', strace_output_csv_path]
     logger.debug_msg(f"{strace_dump_path} | Executing strace2csv")
     result = subprocess.run(args, stderr=subprocess.PIPE)
-    logger.debug_msg(f"{strace_dump_path} | Executed strace2csv in {timer.format_time()}")
     if result.returncode:
         raise RuntimeError(f"Failed to run strace2csv for {strace_dump_path}: {result.stderr.decode('utf-8')}")
-
+    logger.debug_msg(f"{strace_dump_path} | Executed strace2csv in {timer.format_time()}")
 
 def parse_for_unsafe_commands(strace_dump_path: str, strace_output_csv_path: str) -> pd.DataFrame:
     """

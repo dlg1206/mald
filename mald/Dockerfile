@@ -1,9 +1,10 @@
 FROM python:3.11-alpine3.22 AS stracepy
-ENV STRACEPY_GITHUB="https://github.com/bmwcarit/stracepy.git"
+# Original: https://github.com/bmwcarit/stracepy.git
+ENV STRACEPY_FORK="https://github.com/dlg1206/stracepy.git"
 # install prereqs
 RUN apk add --no-cache git && pip --no-cache install setuptools
 # build stracepy wheel
-RUN git clone $STRACEPY_GITHUB \
+RUN git clone $STRACEPY_FORK \
     && cd stracepy \
     && python setup.py bdist_wheel
 

@@ -6,7 +6,9 @@ from typing import Optional
 import uvicorn
 from fastapi import FastAPI, Request, Response, Body
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse
+from sympy.abc import lamda
 
 from model.payloader import insert_payload
 from model.serialization import determine_serialization_method, UnknownSerializationMethodError
@@ -184,10 +186,6 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': 'Failed to inject payload'}, 500)
-            finally:
-                # rm tmp model
-                if tmp_file:
-                    tmp_file.close()
 
         @self._app.post(f"{API_VERSION}/inject-file")
         async def inject_from_file(request: Request, muid: str):
@@ -210,13 +208,11 @@ class MaldAPIServer:
             if muid not in self._cache_manager.index:
                 return JSONResponse({'error_msg': f"muid '{muid}' not found"}, 404)
 
-            tmp_file = None
             try:
                 # load command
                 command = ""
                 async for chunk in request.stream():
                     command += chunk.decode('utf-8')
-                print(command)
                 tmp_file = NamedTemporaryFile(prefix='mald-inject-', delete=False)
                 serialization_method = determine_serialization_method(self._cache_manager.get_model_file_path(muid))
                 # insert payload
@@ -227,7 +223,8 @@ class MaldAPIServer:
                 return FileResponse(
                     path=tmp_file.name,
                     media_type="application/octet-stream",
-                    filename=f"{muid}_with_malicious_payload"
+                    filename=f"{muid}_with_malicious_payload",
+                    background=BackgroundTask(lambda f: os.remove(f), tmp_file.name) # rm tmp model
                 )
             except UnknownSerializationMethodError as e:
                 logger.error_exp(e)
@@ -238,10 +235,7 @@ class MaldAPIServer:
             except Exception as e:
                 logger.error_exp(e)
                 return JSONResponse({'error_msg': 'Failed to inject payload'}, 500)
-            finally:
-                # rm tmp model
-                if tmp_file:
-                    tmp_file.close()
+
 
         @self._app.get(f"{API_VERSION}/identify")
         def identify(request: Request, muid: str):
@@ -299,10 +293,8 @@ class MaldAPIServer:
                     path=result_file,
                     media_type='text/csv',
                     filename=os.path.basename(result_file))
-            except PermissionError:
-                return JSONResponse(
-                    {'error_msg': "Attempted to bypass permissions -- rerun mald service as root to allow"}, 403)
-            except Exception:
+            except Exception as e:
+                logger.error_exp(e)
                 return JSONResponse({'error_msg': "Failed to scan model"}, 500)
 
         @self._app.delete(f"{API_VERSION}/cache")
