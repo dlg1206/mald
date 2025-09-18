@@ -2,6 +2,7 @@ import {Button, Card, Col, Container, Form, Row} from "react-bootstrap";
 import LogBox from "../components/LogBox";
 import {useState} from "react";
 import axios from "axios";
+import AirGapStatus from "../components/AirGapStatus";
 
 const DEFAULT_PAYLOAD = "with open('exploit.txt', 'w') as f:\\n\\tf.write('HACKED')"
 
@@ -103,7 +104,8 @@ const PayloadInject = () => {
     }
 
     return (
-        <Container className="mt-5">
+        <Container className="mt-0">
+            <AirGapStatus/>
             <Row>
                 {/* left side form */}
                 <Col md={6}>

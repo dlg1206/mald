@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Button, Card, Col, Container, Form, Row} from 'react-bootstrap';
 import LogBox from '../components/LogBox';
 import CsvOutput from '../components/CsvOutput';
+import AirGapStatus from '../components/AirGapStatus'
 import axios from 'axios';
 
 const isAirGapped = import.meta.env.VITE_DISABLE_FORM === 'true';
@@ -140,7 +141,8 @@ function ScanModel() {
     };
 
     return (
-        <Container className="mt-5">
+        <Container className="mt-0">
+            <AirGapStatus/>
             <Row>
                 {/* left side form */}
                 <Col md={6}>
