@@ -5,7 +5,7 @@ import CsvOutput from '../components/CsvOutput';
 import AirGapStatus from '../components/AirGapStatus'
 import axios from 'axios';
 
-const isAirGapped = import.meta.env.VITE_DISABLE_FORM === 'true';
+const isAirGapped = import.meta.env.VITE_AIR_GAPPED === 'true';
 
 /**
  * Monitor the scan status and update the log accordingly
@@ -82,11 +82,6 @@ function ScanModel() {
     };
 
     const handleSubmit = async (e) => {
-        e.preventDefault(); // prevents page reload
-        setLoading(true);   // show loading state
-        setResponse(null);
-        setLogs([]);                     // clear previous logs
-        setCsvData([]);
         setScanCompleted(false);          // reset table view
 
         // Show alert if not all required part are filled in

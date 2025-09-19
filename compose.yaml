@@ -17,8 +17,6 @@ services:
       PYTHONUNBUFFERED: 1
       LOG_LEVEL: INFO
       MALD_ENV: production
-    ports:
-      - "5000:5000"
 
   # gui
   gui:

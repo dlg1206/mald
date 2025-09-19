@@ -1,9 +1,9 @@
-# File: compose.yaml
-# Description: Prod mald deployment with open ports for interfacing with locally running applications
+# File: compose.airgap.yaml
+# Description: Prod arigapped mald deployment
 #
 # Author: Derek Garcia
 
-name: mald_air-gapped
+name: mald_airgapped
 services:
   # mald cli server
   api:
@@ -22,12 +22,13 @@ services:
 
   # gui
   gui:
-    image: mald-gui
+    image: mald-gui:airgap
     container_name: mald-gui
-    build: gui
+    build:
+      context: gui
+      args:
+        VITE_AIR_GAPPED: "true"
     pull_policy: never  # always use local copy
-    environment:
-      VITE_AIR_GAPPED: true
     ports:
       - "80:80"
     depends_on:

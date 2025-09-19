@@ -1,6 +1,6 @@
 import {OverlayTrigger, Tooltip} from "react-bootstrap";
 
-const isAirGapped = import.meta.env.VITE_DISABLE_FORM === 'true';
+const isAirGapped = import.meta.env.VITE_AIR_GAPPED === 'true';
 
 const AirGapStatus = () => {
     return (

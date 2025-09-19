@@ -1,4 +1,6 @@
 FROM node:22-alpine3.22 AS builder
+ARG VITE_AIR_GAPPED=false
+ENV VITE_AIR_GAPPED=${VITE_AIR_GAPPED}
 WORKDIR /build
 # install dependencies
 COPY package*.json ./
