@@ -84,7 +84,7 @@ const PayloadInject = () => {
         try {
             // inject payload
             appendLog("Injecting payload. . .")
-            const res = await axios.post('/inject', formData, {
+            const res = await axios.post('/api/inject', formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },

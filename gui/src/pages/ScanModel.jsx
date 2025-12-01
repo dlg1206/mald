@@ -16,7 +16,7 @@ const isAirGapped = import.meta.env.VITE_AIR_GAPPED === 'true';
  */
 async function monitorScan(taskID, appendLogCallback) {
     return new Promise((resolve, reject) => {
-        const eventSource = new EventSource(`/scan/subscribe/${taskID}`);
+        const eventSource = new EventSource(`/api/scan/subscribe/${taskID}`);
         // receive update
         eventSource.onmessage = (event) => {
             const message = JSON.parse(event.data);
@@ -82,6 +82,7 @@ function ScanModel() {
     };
 
     const handleSubmit = async (e) => {
+        e.preventDefault();     // ensure don't abort request IMPORTANT
         setScanCompleted(false);          // reset table view
 
         // Show alert if not all required part are filled in
@@ -96,16 +97,12 @@ function ScanModel() {
         formData.append("url", url);
         formData.append("serialization", selectedSerialization);
         try {
-            const {data} = await axios.post('/scan', formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                }
-            });
+            const {data} = await axios.post('/api/scan', formData);
 
             // wait for task to finish
             await monitorScan(data.taskId, appendLog)
 
-            const res = await axios.get(`/scan/${data.taskId}`);
+            const res = await axios.get(`/api/scan/${data.taskId}`);
 
             // log error
             if (res.data.status === 'error') {

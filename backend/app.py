@@ -121,7 +121,7 @@ class Task:
 TASK_MAP: Dict[str, Task] = dict()
 
 
-@app.route('/scan/subscribe/<task_id>')
+@app.route('/api/scan/subscribe/<task_id>')
 def subscribe(task_id: str):
     """
     Subscribe for updates for the scan task
@@ -138,7 +138,7 @@ def subscribe(task_id: str):
     )
 
 
-@app.route("/scan", methods=["POST"])
+@app.route("/api/scan", methods=["POST"])
 def submit_scan_job():
     """
     Submit request to start a scan job on the mald api
@@ -167,7 +167,7 @@ def submit_scan_job():
     return jsonify({"taskId": task_id}), 202
 
 
-@app.route("/inject", methods=["POST"])
+@app.route("/api/inject", methods=["POST"])
 def submit_inject_job():
     # create resource on mald server
 
@@ -214,7 +214,7 @@ def submit_inject_job():
         return jsonify({'error': e.response.json().get('error_msg', str(e))}), e.response.status_code
 
 
-@app.route("/scan/<task_id>", methods=["GET"])
+@app.route("/api/scan/<task_id>", methods=["GET"])
 def get_task(task_id: str):
     """
     Get the final status of a task, will remove after access

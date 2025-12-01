@@ -11,9 +11,9 @@ function App() {
             <NavBar/>
             <main className="p-4 bg-dark text-light" style={{minHeight: '100vh'}}>
                 <Routes>
-                    <Route path="/" element={<Navigate to="/scan" replace />} />
-                    <Route path="/scan" element={<ScanModel/>}/>
-                    <Route path="/inject" element={<PayloadInject/>}/>
+                    <Route path="/" element={<Navigate to="/monitor" replace/>}/>
+                    <Route path="/monitor" element={<ScanModel/>}/>
+                    <Route path="/payload-inject" element={<PayloadInject/>}/>
                 </Routes>
             </main>
         </>

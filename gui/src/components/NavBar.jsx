@@ -9,10 +9,10 @@ function NavBar() {
                 <Navbar.Toggle aria-controls="basic-navbar-nav"/>
                 <Navbar.Collapse id="basic-navbar-nav">
                     <Nav>
-                        <LinkContainer to="/scan">
+                        <LinkContainer to="/monitor">
                             <Nav.Link>Scan Model</Nav.Link>
                         </LinkContainer>
-                        <LinkContainer to="/inject">
+                        <LinkContainer to="/payload-inject">
                             <Nav.Link>Inject Payload</Nav.Link>
                         </LinkContainer>
                     </Nav>

@@ -15,7 +15,7 @@ services:
     command: ["--host", "0.0.0.0", "--port", "5000"]
     environment:
       PYTHONUNBUFFERED: 1
-      LOG_LEVEL: INFO
+      LOG_LEVEL: DEBUG
       MALD_ENV: production
     networks:
       - internal
