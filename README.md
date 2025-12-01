@@ -28,7 +28,7 @@ For extra security, use a vm
 1. Clone project
 
 ```bash
-git clone git@github.com:ICS-496-Capstone/huggingface-api.git
+git clone git@github.com:dlg1206/mald.git
 ```
 
 2. Launch compose stack
